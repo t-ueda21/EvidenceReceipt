@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "evidence-receipt": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "C:/absolute/path/to/EvidenceReceipt/dist/mcp-server.js"
+      ],
+      "env": {
+        "EVIDENCE_RECEIPT_DATA_DIR": "C:/Users/you/.evidence-receipt"
+      }
+    }
+  }
+}

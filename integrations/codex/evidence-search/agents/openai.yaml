@@ -1,0 +1,6 @@
+interface:
+  display_name: "Evidence Search"
+  short_description: "Web回答と根拠原文を結ぶ検証レポートを作成"
+  default_prompt: "Use $evidence-search to research this question and produce a claim-level source report."
+policy:
+  allow_implicit_invocation: false

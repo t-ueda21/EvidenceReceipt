@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.env
+.DS_Store
+*.log
+
+# Generated evidence is local and may contain captured source text.
+.evidence-receipt/
+.evidence-receipt-demo/
+data/
+
+# Local MCP configuration can contain machine-specific paths.
+.mcp.json
+.codex/config.toml

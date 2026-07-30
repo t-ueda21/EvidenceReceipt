@@ -1,0 +1,46 @@
+{
+  "name": "evidence-receipt",
+  "version": "0.1.0",
+  "description": "Claim-level evidence receipts for Claude Code and Codex web research.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "bin": {
+    "evidence-receipt": "./dist/cli.js",
+    "evidence-receipt-mcp": "./dist/mcp-server.js"
+  },
+  "files": [
+    "dist",
+    "integrations",
+    "README.md"
+  ],
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && vitest run",
+    "test:watch": "vitest",
+    "start": "node dist/mcp-server.js",
+    "cli": "node dist/cli.js",
+    "demo": "npm run build && node scripts/generate-demo.mjs",
+    "install:skills": "node scripts/install-skills.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@mozilla/readability": "^0.6.0",
+    "iconv-lite": "^0.7.3",
+    "jsdom": "^29.1.1",
+    "playwright-core": "^1.62.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^28.0.3",
+    "@types/node": "^26.1.2",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  }
+}

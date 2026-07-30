@@ -1,0 +1,16 @@
+[
+  {
+    "text": "Example direct claim supported by one captured excerpt.",
+    "type": "direct",
+    "evidenceIds": [
+      "E1"
+    ]
+  },
+  {
+    "text": "Example interpretation that a human should judge against the excerpt.",
+    "type": "inference",
+    "evidenceIds": [
+      "E1"
+    ]
+  }
+]

@@ -1,0 +1,6 @@
+[mcp_servers.evidence-receipt]
+command = "node"
+args = ["C:/absolute/path/to/EvidenceReceipt/dist/mcp-server.js"]
+env = { EVIDENCE_RECEIPT_DATA_DIR = "C:/Users/you/.evidence-receipt" }
+enabled_tools = ["capture_sources", "publish_receipt"]
+tool_timeout_sec = 60
