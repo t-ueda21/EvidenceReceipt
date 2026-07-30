@@ -19,36 +19,37 @@ Claude/Codex自身が検索と回答を担当し、EvidenceReceiptは決定的�
 
 Releaseには`SHA256SUMS.txt`も添付します。現在の`.exe`はコード署名されていないため、組織のセキュリティ方針で必要な場合は、実行前にチェックサムを照合してください。
 
-リポジトリをcloneしたあと、PowerShellで次を実行します。
+### ダウンロードしてダブルクリック
+
+1. Releaseから`evidence-receipt-mcp-windows-x64.exe`を好きな場所へダウンロード
+2. `.exe`をダブルクリック
+3. ブラウザに開く画面で「Codex」「Claude Code」「両方」のどれかを選択
+4. 完了後、選んだAIを再起動
+
+セットアップ画面が次を自動で行います。
+
+- `.exe`を`%LOCALAPPDATA%\EvidenceReceipt\versions\<version>`へコピー
+- `.exe`に内蔵された手動実行専用Skillを配置
+- EvidenceReceiptをMCPサーバーとして登録・更新
+- 保存済みレポートを開く、または選んだAIから登録を解除
+
+セットアップ完了後は`.exe`が自動終了するため、最初にダウンロードしたファイルを削除しても動作します。登録先のCodexまたはClaude Code本体は、先にインストールしておいてください。
+
+ダブルクリックではセットアップ画面、CodexやClaude Codeから起動されたときはMCPサーバーとして動きます。既存のv0.2.0登録から更新しても、標準入出力がパイプ接続されていればMCPモードになるため互換性があります。
+
+### コマンドでセットアップ画面を開く
 
 ```powershell
-git clone https://github.com/t-ueda21/EvidenceReceipt.git
-cd EvidenceReceipt
-
-# Codexだけへ登録
-powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1 -Target codex
-
-# Claude Codeだけなら -Target claude、両方なら -Target all
+& "C:\Downloads\evidence-receipt-mcp-windows-x64.exe" --setup
 ```
-
-このインストーラーは、最新Releaseの`.exe`を`%LOCALAPPDATA%\EvidenceReceipt`へ置き、MCPサーバーと手動実行専用Skillをまとめて登録します。
-
-非公開リポジトリから取得する場合は、ログイン済みの[GitHub CLI](https://cli.github.com/)が必要です。`.exe`を自分でダウンロードした場合は、GitHub CLIなしで登録できます。
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1 `
-  -Target codex `
-  -ExePath "C:\Downloads\evidence-receipt-mcp-windows-x64.exe"
-```
-
-既存の登録を意図的に置き換える場合だけ`-Force`を追加してください。
 
 ### 手動で`.exe`を登録する場合
 
 Codex:
 
 ```powershell
-codex mcp add evidence-receipt -- "C:\path\to\evidence-receipt-mcp-windows-x64.exe"
+codex mcp add evidence-receipt -- `
+  "C:\path\to\evidence-receipt-mcp-windows-x64.exe" --mcp
 codex mcp list
 ```
 
@@ -56,11 +57,19 @@ Claude Code:
 
 ```powershell
 claude mcp add --transport stdio --scope user evidence-receipt -- `
-  "C:\path\to\evidence-receipt-mcp-windows-x64.exe"
+  "C:\path\to\evidence-receipt-mcp-windows-x64.exe" --mcp
 claude mcp list
 ```
 
-Skillも必要なので、`integrations/codex/evidence-search`を`~/.agents/skills/`へ、または`integrations/claude/evidence-search`を`~/.claude/skills/`へコピーしてください。
+手動登録だけではSkillが配置されないため、通常はダブルクリックのセットアップ画面を使ってください。
+
+リポジトリをclone済みの場合は、従来のPowerShellインストーラーも利用できます。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1 -Target codex
+
+# Claude Codeだけなら -Target claude、両方なら -Target all
+```
 
 > 単体`.exe`は通常のHTML・プレーンテキスト取得に対応します。Chromeを使ったJavaScript実行は同梱していないため、本文がJavaScriptだけで生成されるページには、下記のNode.js版を使ってください。
 
@@ -229,4 +238,4 @@ npm run build:exe
 npm run test:exe
 ```
 
-テストには、URLとプライベートネットワークの安全性、本文抽出、日本語ランキング、主張別マーカー、重複抑制、HTMLエスケープ、保存版、stdio MCP実通信、単体`.exe`のMCPワークフローが含まれます。
+テストには、URLとプライベートネットワークの安全性、本文抽出、日本語ランキング、主張別マーカー、重複抑制、HTMLエスケープ、保存版、stdio MCP実通信、単体`.exe`のMCPワークフローとセットアップ画面が含まれます。

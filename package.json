@@ -1,6 +1,6 @@
 {
   "name": "evidence-receipt",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Claim-level evidence receipts for Claude Code and Codex web research.",
   "type": "module",
   "private": true,
@@ -22,7 +22,7 @@
     "build:exe": "node scripts/build-windows-exe.mjs",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && vitest run",
-    "test:exe": "node scripts/smoke-test-windows-exe.mjs",
+    "test:exe": "node scripts/smoke-test-windows-exe.mjs && node scripts/smoke-test-windows-setup.mjs",
     "test:watch": "vitest",
     "start": "node dist/mcp-server.js",
     "cli": "node dist/cli.js",
