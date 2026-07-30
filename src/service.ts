@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 
 import { fetchBrowserPage, findBrowserExecutable } from "./browser.js";
+import { buildClaimCitations } from "./citations.js";
 import { extractPage } from "./extractor.js";
 import { fetchHttpPage } from "./fetcher.js";
 import { rankEvidence } from "./ranker.js";
@@ -80,6 +81,9 @@ function validateClaims(claims: ClaimInput[], evidenceIds: Set<string>): ClaimIn
     throw new Error("Provide between 1 and 50 claims.");
   }
 
+  const seenClaims = new Map<string, number>();
+  let keyClaimCount = 0;
+
   return claims.map((claim, index) => {
     const text = claim.text.trim();
     if (!text || text.length > 4_000) {
@@ -99,10 +103,27 @@ function validateClaims(claims: ClaimInput[], evidenceIds: Set<string>): ClaimIn
       throw new Error(`Unsupported claim ${index + 1} must not reference evidence.`);
     }
 
+    const duplicateKey = text.normalize("NFKC").toLowerCase();
+    const previousIndex = seenClaims.get(duplicateKey);
+    if (previousIndex !== undefined) {
+      throw new Error(
+        `Claim ${index + 1} duplicates claim ${previousIndex + 1}. Merge duplicate claims before publishing.`
+      );
+    }
+    seenClaims.set(duplicateKey, index);
+
+    if (claim.key) {
+      keyClaimCount += 1;
+      if (keyClaimCount > 3) {
+        throw new Error("Mark at most 3 claims as key conclusions.");
+      }
+    }
+
     return {
       text,
       type: claim.type,
-      evidenceIds: ids
+      evidenceIds: ids,
+      ...(claim.key ? { key: true } : {})
     };
   });
 }
@@ -230,6 +251,7 @@ export class EvidenceReceiptService {
     }
 
     const title = input.title?.trim() || run.question;
+    const citations = buildClaimCitations(run, claims);
     const receipt = {
       schemaVersion: RECEIPT_SCHEMA_VERSION,
       runId: run.id,
@@ -237,9 +259,10 @@ export class EvidenceReceiptService {
       question: run.question,
       publishedAt: new Date().toISOString(),
       claims,
+      citations,
       reportFile: "report.html"
     };
-    const reportHtml = renderReceiptHtml(run, claims, title);
+    const reportHtml = renderReceiptHtml(run, claims, citations, title);
     const { reportPath, receiptPath, historyPath } = await saveReceipt(
       this.config,
       receipt,

@@ -19,7 +19,11 @@ const claimSchema = z.object({
   evidenceIds: z
     .array(z.string().regex(/^E\d+$/u))
     .max(12)
-    .describe("Evidence IDs returned by capture_sources. Use [] for unsupported claims.")
+    .describe("Evidence IDs returned by capture_sources. Use [] for unsupported claims."),
+  key: z
+    .boolean()
+    .optional()
+    .describe("Set true for up to 3 claims that should appear in the report's conclusion.")
 });
 
 function errorResult(error: unknown) {
@@ -39,7 +43,7 @@ export function createEvidenceReceiptServer(config: AppConfig = loadConfig()): M
   const server = new McpServer(
     {
       name: "evidence-receipt",
-      version: "0.1.0"
+      version: "0.2.0"
     },
     {
       instructions:
@@ -113,7 +117,12 @@ export function createEvidenceReceiptServer(config: AppConfig = loadConfig()): M
       try {
         const result = await service.publishReceipt({
           runId: input.runId,
-          claims: input.claims,
+          claims: input.claims.map((claim) => ({
+            text: claim.text,
+            type: claim.type,
+            evidenceIds: claim.evidenceIds,
+            ...(claim.key === true ? { key: true } : {})
+          })),
           ...(input.title ? { title: input.title } : {})
         });
         return {

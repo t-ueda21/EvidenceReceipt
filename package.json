@@ -1,6 +1,6 @@
 {
   "name": "evidence-receipt",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Claim-level evidence receipts for Claude Code and Codex web research.",
   "type": "module",
   "private": true,
@@ -19,8 +19,10 @@
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "build": "npm run clean && tsc -p tsconfig.json",
+    "build:exe": "node scripts/build-windows-exe.mjs",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && vitest run",
+    "test:exe": "node scripts/smoke-test-windows-exe.mjs",
     "test:watch": "vitest",
     "start": "node dist/mcp-server.js",
     "cli": "node dist/cli.js",
@@ -39,6 +41,8 @@
   "devDependencies": {
     "@types/jsdom": "^28.0.3",
     "@types/node": "^26.1.2",
+    "esbuild": "^0.28.1",
+    "postject": "^1.0.0-alpha.6",
     "tsx": "^4.23.1",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+artifacts/
+.build/
 coverage/
 .env
 .DS_Store

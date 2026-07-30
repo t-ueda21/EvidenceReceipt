@@ -55,7 +55,8 @@ try {
       {
         text: "EvidenceReceiptは、AIの回答とWebページの根拠原文を主張単位で結び付ける。",
         type: "direct",
-        evidenceIds: [evidence.id]
+        evidenceIds: [evidence.id],
+        key: true
       },
       {
         text: "情報源自体の正確性とAIの解釈は、人間が最終的に判断する。",

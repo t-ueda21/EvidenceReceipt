@@ -2,8 +2,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { chromium } from "playwright-core";
-
 import { validateFetchUrl } from "./security.js";
 import type { AppConfig, FetchedPage } from "./types.js";
 
@@ -85,6 +83,7 @@ export async function fetchBrowserPage(
     );
   }
 
+  const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({
     executablePath,
     headless: true

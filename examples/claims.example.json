@@ -4,7 +4,8 @@
     "type": "direct",
     "evidenceIds": [
       "E1"
-    ]
+    ],
+    "key": true
   },
   {
     "text": "Example interpretation that a human should judge against the excerpt.",

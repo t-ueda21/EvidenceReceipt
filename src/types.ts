@@ -1,4 +1,4 @@
-export const RECEIPT_SCHEMA_VERSION = 1 as const;
+export const RECEIPT_SCHEMA_VERSION = 2 as const;
 
 export type ClaimType = "direct" | "synthesis" | "inference" | "unsupported";
 
@@ -27,6 +27,7 @@ export interface ClaimInput {
   text: string;
   type: ClaimType;
   evidenceIds: string[];
+  key?: boolean;
 }
 
 export interface SourceBlock {
@@ -34,6 +35,18 @@ export interface SourceBlock {
   tag: string;
   text: string;
   heading?: string;
+  segments?: string[];
+}
+
+export interface ClaimCitation {
+  claimIndex: number;
+  evidenceId: string;
+  exactText?: string;
+  prefix?: string;
+  suffix?: string;
+  textFragmentUrl?: string;
+  snapshotUrl: string;
+  matchScore: number;
 }
 
 export interface SourceRecord {
@@ -88,6 +101,7 @@ export interface ReceiptRecord {
   question: string;
   publishedAt: string;
   claims: ClaimInput[];
+  citations: ClaimCitation[];
   reportFile: string;
 }
 
