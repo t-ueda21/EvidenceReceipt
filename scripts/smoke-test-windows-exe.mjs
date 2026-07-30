@@ -47,6 +47,7 @@ try {
   await client.connect(
     new StdioClientTransport({
       command: executablePath,
+      args: ["--mcp"],
       env: {
         ...environment,
         EVIDENCE_RECEIPT_DATA_DIR: dataDirectory,

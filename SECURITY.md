@@ -9,6 +9,7 @@ EvidenceReceipt fetches untrusted public webpages. Its default protections are:
 - response size and request duration are limited
 - fetched scripts are never preserved in snapshots
 - reports escape all captured text before rendering it
+- the standalone setup UI binds only to `127.0.0.1`, requires a random per-launch token, limits request sizes, and shuts down after use
 
 Private-network fetching can be enabled with `EVIDENCE_RECEIPT_ALLOW_PRIVATE_NETWORKS=1` for deliberate local testing. Do not enable it for general web research.
 

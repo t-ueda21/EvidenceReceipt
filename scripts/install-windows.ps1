@@ -119,7 +119,10 @@ try {
     "EvidenceReceipt"
   New-Item -ItemType Directory -Path $installDirectory -Force | Out-Null
   $installedExecutable = Join-Path $installDirectory $assetName
-  Copy-Item -LiteralPath $sourceExecutable -Destination $installedExecutable -Force
+  if ([System.IO.Path]::GetFullPath($sourceExecutable) -ne `
+      [System.IO.Path]::GetFullPath($installedExecutable)) {
+    Copy-Item -LiteralPath $sourceExecutable -Destination $installedExecutable -Force
+  }
   Write-Host "Installed executable: $installedExecutable"
 
   $userHome = [Environment]::GetFolderPath("UserProfile")
@@ -132,7 +135,9 @@ try {
       -CommandName "codex" `
       -GetCommand { & codex mcp get evidence-receipt } `
       -RemoveCommand { & codex mcp remove evidence-receipt } `
-      -AddCommand { & codex mcp add evidence-receipt -- $installedExecutable }
+      -AddCommand {
+        & codex mcp add evidence-receipt -- $installedExecutable --mcp
+      }
   }
 
   if ($Target -in @("all", "claude")) {
@@ -146,7 +151,7 @@ try {
       -RemoveCommand { & claude mcp remove --scope user evidence-receipt } `
       -AddCommand {
         & claude mcp add --transport stdio --scope user `
-          evidence-receipt -- $installedExecutable
+          evidence-receipt -- $installedExecutable --mcp
       }
   }
 

@@ -8,6 +8,7 @@ import * as z from "zod/v4";
 import { loadConfig } from "./config.js";
 import { EvidenceReceiptService } from "./service.js";
 import type { AppConfig } from "./types.js";
+import { APP_VERSION } from "./version.js";
 
 const claimSchema = z.object({
   text: z.string().min(1).max(4_000).describe("One factual claim or clearly marked inference."),
@@ -43,7 +44,7 @@ export function createEvidenceReceiptServer(config: AppConfig = loadConfig()): M
   const server = new McpServer(
     {
       name: "evidence-receipt",
-      version: "0.2.0"
+      version: APP_VERSION
     },
     {
       instructions:
