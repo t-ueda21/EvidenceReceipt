@@ -117,20 +117,37 @@ function encodeTextDirectivePart(value: string): string {
   return encodeURIComponent(value).replaceAll("-", "%2D");
 }
 
-export function createTextFragmentUrl(urlValue: string, quoteValue: string): string {
+export function createTextFragmentUrl(
+  urlValue: string,
+  exactValue: string,
+  context: { prefix?: string; suffix?: string } = {}
+): string {
   const url = new URL(urlValue);
   url.hash = "";
-  const quote = normalizeWhitespace(quoteValue).replace(/^…|…$/gu, "");
+  const exact = normalizeWhitespace(exactValue).replace(/^…|…$/gu, "");
+  const prefix = context.prefix ? normalizeWhitespace(context.prefix) : "";
+  const suffix = context.suffix ? normalizeWhitespace(context.suffix) : "";
+  const directive = [
+    prefix ? `${encodeTextDirectivePart(prefix)}-,` : "",
+    encodeTextDirectivePart(exact),
+    suffix ? `,-${encodeTextDirectivePart(suffix)}` : ""
+  ].join("");
+  return `${url.toString()}#:~:text=${directive}`;
+}
 
-  if (quote.length <= 160) {
-    return `${url.toString()}#:~:text=${encodeTextDirectivePart(quote)}`;
+function markerText(block: SourceBlock, queryTokens: string[], quote: string): string {
+  const candidates = (block.segments ?? [])
+    .map((segment) => normalizeWhitespace(segment))
+    .filter((segment) => segment.length >= 8 && segment.length <= 160)
+    .filter((segment) => quote.includes(segment));
+  if (candidates.length === 0) {
+    return quote.length <= 160 ? quote : quote.slice(0, 120).trim();
   }
-
-  const start = quote.slice(0, 100).trim();
-  const end = quote.slice(-50).trim();
-  return `${url.toString()}#:~:text=${encodeTextDirectivePart(start)},${encodeTextDirectivePart(
-    end
-  )}`;
+  return candidates.sort(
+    (left, right) =>
+      scoreBlock({ id: "", tag: "p", text: right }, queryTokens) -
+      scoreBlock({ id: "", tag: "p", text: left }, queryTokens)
+  )[0]!;
 }
 
 interface Candidate {
@@ -164,6 +181,15 @@ export function rankEvidence(
 
   const ranked = candidates
     .sort((left, right) => right.score - left.score)
+    .filter(
+      (candidate, index, all) =>
+        all.findIndex(
+          (other) =>
+            other.source.id === candidate.source.id &&
+            normalizeWhitespace(other.block.text).toLowerCase() ===
+              normalizeWhitespace(candidate.block.text).toLowerCase()
+        ) === index
+    )
     .slice(0, Math.max(1, Math.min(maximumEvidence, 30)));
 
   return ranked.map(({ source, block, blockIndex, score }, index) => {
@@ -178,7 +204,10 @@ export function rankEvidence(
       after: clip(source.blocks[blockIndex + 1]?.text ?? "", 350),
       ...(block.heading ? { heading: block.heading } : {}),
       originalUrl: source.finalUrl,
-      textFragmentUrl: createTextFragmentUrl(source.finalUrl, quote),
+      textFragmentUrl: createTextFragmentUrl(
+        source.finalUrl,
+        markerText(block, queryTokens, quote)
+      ),
       snapshotFile: source.snapshotFile,
       snapshotAnchor: block.id,
       score: Number(score.toFixed(3))

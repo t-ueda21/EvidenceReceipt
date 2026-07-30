@@ -6,6 +6,59 @@ import { normalizeWhitespace } from "./utils.js";
 
 const BLOCK_SELECTOR = "h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,td";
 const HEADING_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6"]);
+const SEGMENT_BOUNDARIES = new Set([
+  "BR",
+  "DIV",
+  "P",
+  "LI",
+  "BLOCKQUOTE",
+  "PRE",
+  "TD"
+]);
+const IGNORED_SEGMENT_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
+
+function segmentsFromElement(element: Element): string[] {
+  const segments: string[] = [];
+  let buffer = "";
+
+  const flush = (): void => {
+    const normalized = normalizeWhitespace(buffer);
+    if (normalized.length >= 4 && !segments.includes(normalized)) {
+      segments.push(normalized);
+    }
+    buffer = "";
+  };
+
+  const visit = (node: Node): void => {
+    if (node.nodeType === node.TEXT_NODE) {
+      buffer += ` ${node.textContent ?? ""}`;
+      return;
+    }
+    if (!(node instanceof element.ownerDocument.defaultView!.Element)) {
+      return;
+    }
+    if (IGNORED_SEGMENT_TAGS.has(node.tagName)) {
+      return;
+    }
+
+    const boundary = SEGMENT_BOUNDARIES.has(node.tagName);
+    if (boundary) {
+      flush();
+    }
+    for (const child of node.childNodes) {
+      visit(child);
+    }
+    if (boundary) {
+      flush();
+    }
+  };
+
+  for (const child of element.childNodes) {
+    visit(child);
+  }
+  flush();
+  return segments;
+}
 
 function blocksFromDocument(document: Document): SourceBlock[] {
   const blocks: SourceBlock[] = [];
@@ -13,6 +66,7 @@ function blocksFromDocument(document: Document): SourceBlock[] {
   let currentHeading: string | undefined;
 
   for (const element of document.querySelectorAll(BLOCK_SELECTOR)) {
+    const segments = segmentsFromElement(element);
     const text = normalizeWhitespace(element.textContent ?? "");
     if (!text) {
       continue;
@@ -37,7 +91,8 @@ function blocksFromDocument(document: Document): SourceBlock[] {
       text,
       ...(currentHeading && !HEADING_TAGS.has(element.tagName)
         ? { heading: currentHeading }
-        : {})
+        : {}),
+      ...(segments.length > 0 ? { segments } : {})
     });
   }
 

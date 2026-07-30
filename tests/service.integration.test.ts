@@ -52,12 +52,13 @@ describe("EvidenceReceiptService integration", () => {
     }
     const published = await service.publishReceipt({
       runId: capture.runId,
-      title: "MCP接続の証拠レシート",
+      title: 'MCP接続の証拠レシート <script>alert("x")</script>',
       claims: [
         {
           text: "MCPサーバーはClaude CodeまたはCodexからURLを受け取る。",
           type: "direct",
-          evidenceIds: [directEvidence.id]
+          evidenceIds: [directEvidence.id],
+          key: true
         },
         {
           text: "この仕組みだけで情報源の真偽まで保証できる。",
@@ -69,12 +70,23 @@ describe("EvidenceReceiptService integration", () => {
 
     const report = await fs.readFile(published.reportPath, "utf8");
     expect(report).toContain("MCP接続の証拠レシート");
+    expect(report).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+    expect(report).toContain("結論");
     expect(report).toContain("元ページの該当箇所");
-    expect(report).toContain("取得時点の保存版");
+    expect(report).toContain("保存版の正確な位置");
     expect(report).toContain("根拠不足");
+    expect(report).not.toContain('<script>alert("x")</script>');
     await expect(fs.access(published.receiptPath)).resolves.toBeUndefined();
+    const receipt = JSON.parse(await fs.readFile(published.receiptPath, "utf8")) as {
+      schemaVersion: number;
+      citations: Array<{ exactText?: string; snapshotUrl: string }>;
+    };
+    expect(receipt.schemaVersion).toBe(2);
+    expect(receipt.citations[0]?.exactText).toBeTruthy();
+    expect(receipt.citations[0]?.snapshotUrl).toContain("?block=");
     const history = await fs.readFile(published.historyPath, "utf8");
     expect(history).toContain("MCP接続の証拠レシート");
+    expect(history).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
     expect(history).toContain(`${capture.runId}/report.html`);
     await expect(
       fs.access(path.join(capture.runDirectory, "sources", "S1.html"))
@@ -107,5 +119,34 @@ describe("EvidenceReceiptService integration", () => {
         ]
       })
     ).rejects.toThrow(/unknown evidence ID/iu);
+  });
+
+  it("rejects duplicate claims instead of rendering redundant cards", async () => {
+    const testServer = await startTestServer();
+    servers.push(testServer);
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "evidence-receipt-"));
+    temporaryDirectories.push(dataDir);
+    const service = new EvidenceReceiptService(
+      loadConfig({ dataDir, allowPrivateNetworks: true })
+    );
+    const capture = await service.captureSources({
+      question: "回答と根拠を確認する",
+      urls: [`${testServer.url}/article`],
+      renderDynamic: false
+    });
+    const evidenceId = capture.evidence[0]?.id;
+    if (!evidenceId) {
+      throw new Error("Expected evidence.");
+    }
+
+    await expect(
+      service.publishReceipt({
+        runId: capture.runId,
+        claims: [
+          { text: "同じ主張です。", type: "direct", evidenceIds: [evidenceId] },
+          { text: "  同じ主張です。 ", type: "direct", evidenceIds: [evidenceId] }
+        ]
+      })
+    ).rejects.toThrow(/duplicate claim/iu);
   });
 });

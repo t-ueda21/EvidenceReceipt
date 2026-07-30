@@ -36,4 +36,29 @@ describe("extractPage", () => {
     expect(extracted.blocks).toHaveLength(1);
     expect(extracted.text).toContain("plain text evidence");
   });
+
+  it("preserves meaningful inline and line-break segments for precise markers", () => {
+    const extracted = extractPage({
+      requestedUrl: "https://example.com/movie",
+      finalUrl: "https://example.com/movie",
+      contentType: "text/html; charset=utf-8",
+      fetchMode: "http",
+      html: `<!doctype html><title>映画情報</title><main>
+        <p><strong>映画ドラえもん のび太の蒸気時間車</strong><br>
+        公開時期：2027年春公開<br>
+        出演：ドラえもん、のび太</p>
+      </main>`
+    });
+    const movieBlock = extracted.blocks.find(({ text }) =>
+      text.includes("蒸気時間車")
+    );
+
+    expect(movieBlock?.segments).toEqual(
+      expect.arrayContaining([
+        "映画ドラえもん のび太の蒸気時間車",
+        "公開時期：2027年春公開",
+        "出演：ドラえもん、のび太"
+      ])
+    );
+  });
 });

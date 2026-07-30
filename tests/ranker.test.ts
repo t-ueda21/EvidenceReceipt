@@ -44,10 +44,31 @@ describe("rankEvidence", () => {
   it("creates an exact-text deep link", () => {
     const url = createTextFragmentUrl(
       "https://example.com/page#old",
-      "根拠となる文章"
+      "根拠となる文章",
+      { prefix: "前の文", suffix: "次の文" }
     );
 
-    expect(url).toContain("#:~:text=");
+    expect(url).toContain("#:~:text=%E5%89%8D%E3%81%AE%E6%96%87-,");
+    expect(url).toContain(",-%E6%AC%A1%E3%81%AE%E6%96%87");
     expect(url).not.toContain("#old");
+  });
+
+  it("does not return duplicate blocks from one source", () => {
+    const duplicateSource: SourceRecord = {
+      ...source,
+      blocks: [
+        ...source.blocks,
+        {
+          id: "B4",
+          tag: "p",
+          text: "AIの回答とWebページの根拠原文を主張単位で結び付けます。"
+        }
+      ]
+    };
+
+    const evidence = rankEvidence("AI回答の根拠原文", [duplicateSource], 10);
+    const normalizedQuotes = evidence.map(({ quote }) => quote.toLowerCase());
+
+    expect(new Set(normalizedQuotes).size).toBe(normalizedQuotes.length);
   });
 });

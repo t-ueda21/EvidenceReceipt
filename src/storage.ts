@@ -120,6 +120,7 @@ function sourceSnapshot(source: SourceRecord): string {
     a { overflow-wrap: anywhere; }
     p, pre, h1, h2, h3, h4, h5, h6 { border-radius: 8px; padding: 8px 10px; }
     :target { background: #ffe68a; color: #201b00; outline: 3px solid #f2b705; }
+    mark.citation-target { background: #d9c7ff; color: #1f1740; border-radius: 3px; padding: 1px 2px; outline: 3px solid #7c5ce5; }
     .meta { color: #777; font-size: .9rem; }
     pre { overflow-x: auto; white-space: pre-wrap; }
   </style>
@@ -131,6 +132,25 @@ function sourceSnapshot(source: SourceRecord): string {
     <p class="meta">取得日時: ${escapeHtml(source.retrievedAt)} / 保存形式: 安全化した本文スナップショット</p>
   </header>
   <main>${blocks}</main>
+  <script>
+    const parameters = new URLSearchParams(location.search);
+    const blockId = parameters.get("block");
+    const exactText = parameters.get("text");
+    if (blockId && exactText) {
+      const block = document.getElementById(blockId);
+      const original = block?.textContent ?? "";
+      const index = original.indexOf(exactText);
+      if (block && index >= 0) {
+        const before = document.createTextNode(original.slice(0, index));
+        const marker = document.createElement("mark");
+        marker.className = "citation-target";
+        marker.textContent = exactText;
+        const after = document.createTextNode(original.slice(index + exactText.length));
+        block.replaceChildren(before, marker, after);
+        marker.scrollIntoView({ block: "center" });
+      }
+    }
+  </script>
 </body>
 </html>`;
 }

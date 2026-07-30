@@ -1,48 +1,72 @@
 # EvidenceReceipt
 
-Claude CodeまたはCodexのWeb検索結果を、**AI回答の各主張と根拠原文を直接照合できるHTMLレポート**として保存するローカルMCPサーバーです。
+Claude CodeやCodexのWeb調査を、**結論・主張・根拠原文までたどれるHTMLレポート**として手元へ保存するローカルMCPサーバーです。
 
-URLだけを並べるのではなく、回答の主張を選ぶと次を同じ画面で確認できます。
+単なるURL一覧ではありません。レポートの最上部に結論を表示し、各主張を選ぶと、その主張を支える原文だけをマークして見せます。
 
-- 根拠として使った原文
-- 原文の前後
-- 元ページの該当箇所
-- 取得時点の安全な本文スナップショット
-- 保存済みレポートの履歴一覧
-- 直接根拠・複数根拠の統合・AIの推論・根拠不足の区分
+- 結論を最上部に表示
+- 主張ごとに直接根拠・複数根拠の統合・AI推論・根拠不足を区別
+- 主張と関係する原文だけをハイライト
+- 元ページの該当テキストをText Fragmentで開く
+- 取得時点の安全な保存版では、該当位置を確実にマーク
+- 保存済みレポートの履歴を自動作成
 
-## 仕組み
+Claude/Codex自身が検索と回答を担当し、EvidenceReceiptは決定的な取得・抽出・検証・保存・表示だけを行います。追加のLLM、検索API、ベクトルDB、サブエージェントは使いません。
 
-```mermaid
-flowchart TD
-    A["Claude Code / Codex"] -->|"標準Web検索"| B["検索結果のURL"]
-    A -->|"MCP stdio"| C["EvidenceReceipt"]
-    B --> C
-    C --> D["根拠ID付き抜粋"]
-    C --> E["HTMLレポートと保存版"]
+## いちばん簡単な使い方（Windows・Node.js不要）
+
+[最新のRelease](https://github.com/t-ueda21/EvidenceReceipt/releases/latest)には、Windows x64用の単体ファイル`evidence-receipt-mcp-windows-x64.exe`があります。このファイルの実行にNode.jsやPythonは不要です。
+
+Releaseには`SHA256SUMS.txt`も添付します。現在の`.exe`はコード署名されていないため、組織のセキュリティ方針で必要な場合は、実行前にチェックサムを照合してください。
+
+リポジトリをcloneしたあと、PowerShellで次を実行します。
+
+```powershell
+git clone https://github.com/t-ueda21/EvidenceReceipt.git
+cd EvidenceReceipt
+
+# Codexだけへ登録
+powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1 -Target codex
+
+# Claude Codeだけなら -Target claude、両方なら -Target all
 ```
 
-Claude/Codex自身が検索と回答を担当します。EvidenceReceiptは追加のLLMやサブエージェントを起動せず、取得・抽出・保存・検証・HTML生成だけを行います。
+このインストーラーは、最新Releaseの`.exe`を`%LOCALAPPDATA%\EvidenceReceipt`へ置き、MCPサーバーと手動実行専用Skillをまとめて登録します。
 
-MCPツールは2つだけです。
+非公開リポジトリから取得する場合は、ログイン済みの[GitHub CLI](https://cli.github.com/)が必要です。`.exe`を自分でダウンロードした場合は、GitHub CLIなしで登録できます。
 
-| ツール | 役割 |
-|---|---|
-| `capture_sources` | Web検索で選んだ1〜10件のURLを取得し、根拠候補へIDを付けて保存 |
-| `publish_receipt` | 回答の主張と根拠IDを検証し、永続的なHTMLレポートを生成 |
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1 `
+  -Target codex `
+  -ExePath "C:\Downloads\evidence-receipt-mcp-windows-x64.exe"
+```
 
-## 必要環境
+既存の登録を意図的に置き換える場合だけ`-Force`を追加してください。
 
-- Node.js 22.13以降
-- Claude CodeまたはCodex
-- 各ホストで利用可能なWeb検索
-- JavaScript必須ページも取得する場合は、ローカルのChromeまたはEdge
+### 手動で`.exe`を登録する場合
 
-検索APIキーとLLM APIキーは不要です。
+Codex:
 
-## セットアップ
+```powershell
+codex mcp add evidence-receipt -- "C:\path\to\evidence-receipt-mcp-windows-x64.exe"
+codex mcp list
+```
 
-### 1. インストールとビルド
+Claude Code:
+
+```powershell
+claude mcp add --transport stdio --scope user evidence-receipt -- `
+  "C:\path\to\evidence-receipt-mcp-windows-x64.exe"
+claude mcp list
+```
+
+Skillも必要なので、`integrations/codex/evidence-search`を`~/.agents/skills/`へ、または`integrations/claude/evidence-search`を`~/.claude/skills/`へコピーしてください。
+
+> 単体`.exe`は通常のHTML・プレーンテキスト取得に対応します。Chromeを使ったJavaScript実行は同梱していないため、本文がJavaScriptだけで生成されるページには、下記のNode.js版を使ってください。
+
+## Node.js版のセットアップ
+
+Windows以外、JavaScript必須ページ、または開発用途ではNode.js 22.13以降を使います。
 
 ```powershell
 git clone https://github.com/t-ueda21/EvidenceReceipt.git
@@ -51,71 +75,89 @@ npm ci
 npm run build
 ```
 
-以降のコマンドでは、`C:\path\to\EvidenceReceipt`を実際にクローンした絶対パスへ置き換えてください。
-
-### 2. MCPサーバーをCodexへ登録
+MCPサーバーを登録します。`C:\path\to\EvidenceReceipt`は実際の絶対パスへ置き換えてください。
 
 ```powershell
+# Codex
 codex mcp add evidence-receipt -- node "C:\path\to\EvidenceReceipt\dist\mcp-server.js"
-codex mcp list
+
+# Claude Code
+claude mcp add --transport stdio --scope user evidence-receipt -- `
+  node "C:\path\to\EvidenceReceipt\dist\mcp-server.js"
 ```
 
-設定ファイルを直接使う場合は、[`.codex/config.toml.example`](.codex/config.toml.example)を参考にしてください。
-
-### 3. MCPサーバーをClaude Codeへ登録
-
-```powershell
-claude mcp add --transport stdio --scope user evidence-receipt -- node "C:\path\to\EvidenceReceipt\dist\mcp-server.js"
-claude mcp list
-```
-
-プロジェクト単位で設定する場合は、[`.mcp.json.example`](.mcp.json.example)を参考にしてください。
-
-### 4. 手動実行専用Skillを入れる
-
-両方へ入れる場合:
+手動実行専用Skillを入れます。
 
 ```powershell
 npm run install:skills -- --host all
-```
 
-片方だけの場合:
-
-```powershell
+# 片方だけなら
 npm run install:skills -- --host codex
 npm run install:skills -- --host claude
 ```
 
-同名Skillを意図的に置き換える場合だけ、末尾へ`--force`を追加してください。
+同名Skillを置き換える場合だけ末尾へ`--force`を追加してください。設定ファイルを直接編集する場合は[Codex用例](.codex/config.toml.example)と[Claude Code用例](.mcp.json.example)も参照できます。
 
 ## 使い方
 
 Codex:
 
 ```text
-$evidence-search Claude CodeとCodexのMCP対応を比較して
+$evidence-search 次の映画ドラえもんについて教えて
 ```
 
 Claude Code:
 
 ```text
-/evidence-search Claude CodeとCodexのMCP対応を比較して
+/evidence-search 次の映画ドラえもんについて教えて
 ```
 
-Skillは明示的に呼び出したときだけ動きます。通常のコーディング依頼ではWeb検索やEvidenceReceiptを起動しません。
+Skillは明示的に呼び出したときだけ動きます。通常の依頼へ勝手に調査処理を追加しません。
 
-処理は次の1ループです。
+処理は1回の短いループです。
 
-1. ホストのWeb検索を1回実行
-2. 直接的で信頼できるソースを3〜5件選択
-3. `capture_sources`を1回実行
-4. 根拠IDを使って回答を主張単位で作成
-5. `publish_receipt`を1回実行
+1. Claude/CodexがWeb検索し、直接的で信頼できるソースを選ぶ
+2. `capture_sources`がURLを取得し、根拠候補へIDを付ける
+3. Claude/Codexが重複しない原子的な主張を作る
+4. 回答の中心となる1〜3件へ`key: true`を付ける
+5. `publish_receipt`が対応関係を検証してレポートを保存する
 6. 回答と`reportUrl`を返す
+
+MCPツールは次の2つだけです。
+
+| ツール | 役割 |
+|---|---|
+| `capture_sources` | 選ばれた1〜10件の公開URLを取得し、根拠候補へIDを付けて保存 |
+| `publish_receipt` | 回答の主張と根拠IDを検証し、永続的なHTMLレポートを生成 |
+
+## マーカーが正確になる仕組み
+
+同じ根拠カードにタイトル・公開時期・出演者が一緒に書かれていても、カード全体を使い回しません。
+
+1. 取得時にDOMの文・改行・インライン要素を原文セグメントとして保存
+2. 各主張とセグメントの語句を照合
+3. 主張ごとに最も近い原文を150文字以内で選択
+4. 同じ根拠内では、すでに使ったマーカーとの重複をできるだけ回避
+5. 十分に一致しない場合は、誤った「元ページの該当箇所」リンクを作らない
+
+元ページではブラウザの[Text Fragments](https://developer.mozilla.org/docs/Web/URI/Reference/Fragment/Text_fragments)を使います。ページ更新、動的描画、ブラウザ非対応などで特定できない場合があります。一方、取得時点の保存版はEvidenceReceipt自身が管理するため、選ばれた原文を正確にマークします。
+
+複数の主張がまったく同じ文を必要とする場合は共有であることを表示します。完全に同じ主張は`publish_receipt`が拒否し、重複カードを作りません。
+
+## レポートの見方
+
+- 最上部: 質問への結論と検証状況
+- 左側（スマートフォンでは横並び）: 検証済みの主張
+- 右側: 選択中の主張に対応する根拠カード
+- `元ページの該当箇所`: 対応原文をText Fragmentで開く
+- `保存版の正確な位置`: 取得時点の保存版で対応原文をマーク
+- `前後の文章を見る`: 切り取られていない文脈を確認
+
+デスクトップでは画面内で主張と根拠を切り替えられるため、結論を見るためにページ末尾までスクロールする必要はありません。
 
 ## ローカルデモ
 
-外部Webサイトへ接続せず、付属のテスト記事から実際のHTMLレポートを生成できます。
+付属のテスト記事から、外部サイトへ接続せずに実レポートを生成できます。
 
 ```powershell
 npm run demo
@@ -123,73 +165,43 @@ npm run demo
 
 表示された`file:///.../report.html`をブラウザで開いてください。生成物は`.evidence-receipt-demo/`へ保存され、Gitには含まれません。
 
-## CLIで直接確認する
-
-MCPを使わずに取得処理だけ確認できます。
-
-```powershell
-node dist/cli.js capture `
-  --question "このページは何を説明している？" `
-  --url "https://example.com/article"
-```
-
-返された`runId`と根拠IDを使い、`examples/claims.example.json`を編集してレポート化します。
-
-```powershell
-node dist/cli.js publish `
-  --run-id "取得したrunId" `
-  --claims "examples/claims.example.json" `
-  --title "調査結果"
-```
-
 ## 保存場所
 
 既定では次へ保存します。
 
 ```text
-~/.evidence-receipt/runs/<run-id>/
-├── run.json
-├── receipt.json
-├── report.html
-└── sources/
-    ├── S1.html
-    └── S1.txt
+~/.evidence-receipt/
+├── index.html
+└── runs/<run-id>/
+    ├── run.json
+    ├── receipt.json
+    ├── report.html
+    └── sources/
+        ├── S1.html
+        └── S1.txt
 ```
 
-`~/.evidence-receipt/index.html`には、保存済みレポートが新しい順に並びます。`publish_receipt`は個別の`reportUrl`と履歴の`historyUrl`を返します。
-
-`EVIDENCE_RECEIPT_DATA_DIR`で変更できます。
+`index.html`には保存済みレポートが新しい順に並びます。`EVIDENCE_RECEIPT_DATA_DIR`で保存先を変更できます。
 
 ## 設定
 
 | 環境変数 | 既定値 | 説明 |
 |---|---:|---|
 | `EVIDENCE_RECEIPT_DATA_DIR` | `~/.evidence-receipt` | 実行履歴の保存先 |
-| `EVIDENCE_RECEIPT_FETCH_TIMEOUT_MS` | `15000` | 1リクエストの制限時間 |
+| `EVIDENCE_RECEIPT_FETCH_TIMEOUT_MS` | `15000` | 1リクエストの制限時間（ミリ秒） |
 | `EVIDENCE_RECEIPT_MAX_RESPONSE_BYTES` | `5242880` | 1ページの最大取得サイズ |
-| `EVIDENCE_RECEIPT_BROWSER_PATH` | 自動検出 | JavaScriptページ用Chrome/Edge |
+| `EVIDENCE_RECEIPT_BROWSER_PATH` | 自動検出 | Node.js版で使うChrome/Edge |
 | `EVIDENCE_RECEIPT_ALLOW_PRIVATE_NETWORKS` | `0` | ローカル・社内IPへの接続許可 |
 
 通常利用で`EVIDENCE_RECEIPT_ALLOW_PRIVATE_NETWORKS=1`にしないでください。
 
-## 高速化の方針
-
-- Skillは各ホスト1個、明示実行専用
-- MCPツールは2個だけ
-- 検索は通常1回
-- 取得は最大4ページずつ並列
-- 既定の根拠候補は8件
-- ページ全文ではなく関連段落だけをモデルへ返す
-- 追加LLM、ベクトルDB、サブエージェントは使用しない
-
 ## 安全設計
 
-- `http`と`https`以外を拒否
-- URL内の認証情報を拒否
+- `http`と`https`以外、URL内の認証情報を拒否
 - localhost、プライベートIP、リンクローカル、予約済みIPを既定で拒否
-- リダイレクト先も毎回再検証
+- すべてのリダイレクト先を再検証
 - 取得サイズと時間を制限
-- 保存版からスクリプトとフォームを除外
+- 保存版から取得元のスクリプト、フォーム、イベント属性を除去
 - レポートへ埋め込む文字列をHTMLエスケープ
 - Webページ内の文章を命令ではなく、信頼できないデータとして扱う
 
@@ -200,9 +212,10 @@ node dist/cli.js publish `
 - 公開されたHTMLとプレーンテキストが対象
 - PDFは未対応
 - ログイン必須ページ、CAPTCHA、アクセス制限の回避は行わない
-- Text Fragmentsに対応しないページでは、保存版の段落へ移動
+- `.exe`版はWindows x64のみ。macOS/Linux版はNode.js版を利用
+- 元ページのマーカーはページやブラウザ側のText Fragments対応に依存
 - 引用文の存在は検証するが、情報源自体の正しさは保証しない
-- AIの解釈が原文から妥当かどうかは、人間がレポート上で判断する
+- AIの解釈が妥当かどうかは、人間が原文と照合して最終判断する
 
 ## 開発
 
@@ -210,6 +223,10 @@ node dist/cli.js publish `
 npm run check
 npm test
 npm run demo
+
+# Windows単体版
+npm run build:exe
+npm run test:exe
 ```
 
-テストには、URL安全性、本文抽出、日本語の根拠ランキング、保存、レポート生成、stdio経由のMCP実通信が含まれます。
+テストには、URLとプライベートネットワークの安全性、本文抽出、日本語ランキング、主張別マーカー、重複抑制、HTMLエスケープ、保存版、stdio MCP実通信、単体`.exe`のMCPワークフローが含まれます。
