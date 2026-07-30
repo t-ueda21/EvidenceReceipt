@@ -8,8 +8,10 @@ import {
   installStandalone,
   renderSetupPage,
   uninstallStandalone,
+  windowsOpenCommand,
   type CommandRunner
 } from "../src/setup.js";
+import { APP_VERSION } from "../src/version.js";
 
 describe("standalone setup", () => {
   const temporaryDirectories: string[] = [];
@@ -23,13 +25,27 @@ describe("standalone setup", () => {
   });
 
   it("renders one-click controls and the current version", () => {
-    const html = renderSetupPage("safe-token", "0.2.1");
+    const html = renderSetupPage("safe-token", APP_VERSION);
 
     expect(html).toContain("Codexへセットアップ");
     expect(html).toContain("Claude Codeへセットアップ");
     expect(html).toContain("両方へセットアップ");
     expect(html).toContain("選んだ登録を解除");
-    expect(html).toContain("v0.2.1");
+    expect(html).toContain(`v${APP_VERSION}`);
+  });
+
+  it("opens the loopback setup URL through the Windows URL handler", () => {
+    const setupUrl =
+      "http://127.0.0.1:49152/?token=" + "a".repeat(48);
+
+    expect(windowsOpenCommand(setupUrl)).toEqual({
+      command: process.env.ComSpec ?? "cmd.exe",
+      argumentsList: ["/d", "/s", "/c", "start", "", setupUrl]
+    });
+    expect(windowsOpenCommand("C:\\reports\\index.html")).toEqual({
+      command: "explorer.exe",
+      argumentsList: ["C:\\reports\\index.html"]
+    });
   });
 
   it("copies the executable, installs embedded skills, and registers MCP mode", async () => {
@@ -54,7 +70,7 @@ describe("standalone setup", () => {
       executablePath,
       localAppData,
       userHome,
-      version: "0.2.1",
+      version: APP_VERSION,
       skills: {
         claudeSkill: "claude skill",
         codexSkill: "codex skill",
@@ -67,7 +83,7 @@ describe("standalone setup", () => {
       "standalone-binary"
     );
     expect(result.installedExecutable).toContain(
-      path.join("EvidenceReceipt", "versions", "0.2.1")
+      path.join("EvidenceReceipt", "versions", APP_VERSION)
     );
     await expect(
       fs.readFile(

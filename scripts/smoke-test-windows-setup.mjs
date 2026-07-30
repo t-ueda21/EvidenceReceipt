@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "..");
+const packageJson = JSON.parse(
+  await fs.readFile(path.join(repositoryRoot, "package.json"), "utf8")
+);
 const executablePath = path.join(
   repositoryRoot,
   "artifacts",
@@ -68,7 +72,7 @@ try {
   healthUrl.searchParams.set("token", token);
   const health = await fetch(healthUrl);
   const healthResult = await health.json();
-  if (!health.ok || healthResult.version !== "0.2.1") {
+  if (!health.ok || healthResult.version !== packageJson.version) {
     throw new Error("The standalone setup health check failed.");
   }
 

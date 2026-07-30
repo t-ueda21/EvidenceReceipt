@@ -68,8 +68,15 @@ export interface RunningSetupServer {
   close: () => Promise<void>;
 }
 
+export interface WindowsOpenCommand {
+  command: string;
+  argumentsList: string[];
+}
+
 const ASSET_NAME = "evidence-receipt-mcp-windows-x64.exe";
 const MAX_REQUEST_BYTES = 16 * 1024;
+const SETUP_URL_PATTERN =
+  /^http:\/\/127\.0\.0\.1:\d+\/\?token=[a-f0-9]{48}$/u;
 const HOST_LABELS: Record<SetupHost, string> = {
   codex: "Codex",
   claude: "Claude Code"
@@ -667,12 +674,26 @@ async function readJson(request: IncomingMessage): Promise<Record<string, unknow
   return parsed as Record<string, unknown>;
 }
 
+export function windowsOpenCommand(target: string): WindowsOpenCommand {
+  if (SETUP_URL_PATTERN.test(target)) {
+    return {
+      command: process.env.ComSpec ?? "cmd.exe",
+      argumentsList: ["/d", "/s", "/c", "start", "", target]
+    };
+  }
+  return {
+    command: "explorer.exe",
+    argumentsList: [target]
+  };
+}
+
 export async function openWithSystem(target: string): Promise<void> {
   if (os.platform() !== "win32") {
     throw new Error("このセットアップ画面はWindows版専用です。");
   }
+  const openCommand = windowsOpenCommand(target);
   await new Promise<void>((resolve, reject) => {
-    const child = spawn("explorer.exe", [target], {
+    const child = spawn(openCommand.command, openCommand.argumentsList, {
       detached: true,
       stdio: "ignore",
       windowsHide: true
