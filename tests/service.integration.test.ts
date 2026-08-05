@@ -71,9 +71,10 @@ describe("EvidenceReceiptService integration", () => {
     const report = await fs.readFile(published.reportPath, "utf8");
     expect(report).toContain("MCP接続の証拠レシート");
     expect(report).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
-    expect(report).toContain("結論");
+    expect(report).toContain("AIの回答");
+    expect(report).toContain("回答を文ごとに照合");
     expect(report).toContain("元ページの該当箇所");
-    expect(report).toContain("保存版の正確な位置");
+    expect(report).toContain("取得時点の保存版");
     expect(report).toContain("根拠不足");
     expect(report).not.toContain('<script>alert("x")</script>');
     await expect(fs.access(published.receiptPath)).resolves.toBeUndefined();
