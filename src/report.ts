@@ -9,7 +9,7 @@ import { assertNever, escapeHtml } from "./utils.js";
 function claimTypeLabel(type: ClaimInput["type"]): string {
   switch (type) {
     case "direct":
-      return "直接根拠";
+      return "原文が直接記載";
     case "synthesis":
       return "複数根拠の統合";
     case "inference":
@@ -49,22 +49,34 @@ function evidenceCard(
   const originalAction = citation?.textFragmentUrl
     ? `<a class="button" href="${escapeHtml(
         citation.textFragmentUrl
-      )}" target="_blank" rel="noreferrer noopener">元ページの該当箇所（マーカー）↗</a>`
+      )}" target="_blank" rel="noreferrer noopener">元ページの該当箇所 ↗</a>`
     : `<span class="button disabled" title="主張に対応する一意な文字列を特定できませんでした">元ページでは位置を特定できません</span>`;
   const snapshotUrl =
     citation?.snapshotUrl ??
     `${evidence.snapshotFile}#${encodeURIComponent(evidence.snapshotAnchor)}`;
+  const matchLabel = citation?.exactText
+    ? "対応箇所を特定済み"
+    : "ブロック単位で確認";
 
   return `<article class="evidence-card">
-    <div class="evidence-meta">
-      <span class="evidence-id">${escapeHtml(evidence.id)}</span>
-      <div>
-        <div class="source-title">${escapeHtml(evidence.sourceTitle)}</div>
-        <div class="source-kind">取得済みの原文</div>
+    <div class="source-line">
+      <div class="source-heading">
+        <span class="evidence-id">${escapeHtml(evidence.id)}</span>
+        <div>
+          <div class="source-title">${escapeHtml(evidence.sourceTitle)}</div>
+          <div class="source-meta">取得済みの原文</div>
+        </div>
       </div>
+      <span class="match-badge">${matchLabel}</span>
     </div>
     ${shared}
     <blockquote>${highlightedQuote(evidence.quote, citation?.exactText)}</blockquote>
+    <div class="evidence-actions">
+      ${originalAction}
+      <a class="button" href="${escapeHtml(
+        snapshotUrl
+      )}" target="_blank" rel="noreferrer noopener">取得時点の保存版</a>
+    </div>
     ${
       context
         ? `<details class="context-details">
@@ -73,12 +85,6 @@ function evidenceCard(
           </details>`
         : ""
     }
-    <div class="actions">
-      ${originalAction}
-      <a class="button" href="${escapeHtml(
-        snapshotUrl
-      )}" target="_blank" rel="noreferrer noopener">保存版の正確な位置</a>
-    </div>
     <details class="url-details">
       <summary>URLを確認</summary>
       <a class="raw-url" href="${escapeHtml(
@@ -88,23 +94,6 @@ function evidenceCard(
       )}</a>
     </details>
   </article>`;
-}
-
-function keyClaimIndexes(claims: ClaimInput[]): number[] {
-  const explicit = claims
-    .map((claim, index) => (claim.key ? index : -1))
-    .filter((index) => index >= 0);
-  if (explicit.length > 0) {
-    return explicit;
-  }
-
-  const supported = claims
-    .map((claim, index) =>
-      claim.type === "direct" || claim.type === "synthesis" ? index : -1
-    )
-    .filter((index) => index >= 0)
-    .slice(0, 2);
-  return supported.length > 0 ? supported : [0];
 }
 
 export function renderReceiptHtml(
@@ -131,36 +120,22 @@ export function renderReceiptHtml(
     sharedClaimsByEvidence.set(citation.evidenceId, indexes);
   }
 
-  const keys = keyClaimIndexes(claims);
-  const primaryKey = claims[keys[0] ?? 0] ?? claims[0]!;
-  const supportingKeys = keys
-    .slice(1)
-    .map((index) => `<li>${escapeHtml(claims[index]!.text)}</li>`)
-    .join("");
-
-  const claimButtons = claims
+  const answer = claims
     .map(
-      (claim, index) => `<button class="claim${
-        index === 0 ? " active" : ""
-      }" type="button" data-claim="${index}">
-        <span class="claim-number">C${index + 1}</span>
-        <span class="claim-text">${escapeHtml(claim.text)}</span>
-        <span class="claim-footer">
-          <span class="badge badge-${escapeHtml(claim.type)}">${escapeHtml(
-            claimTypeLabel(claim.type)
-          )}</span>
-          ${keys.includes(index) ? '<span class="key-mark">● 結論に掲載</span>' : ""}
-        </span>
-      </button>`
+      (claim, index) => `<span class="answer-claim" data-answer-claim="${index}">${escapeHtml(
+        claim.text
+      )}<button class="reference" type="button" data-reference="${index}" aria-label="主張${
+        index + 1
+      }の根拠を見る">${index + 1}</button></span>`
     )
     .join("\n");
 
-  const panels = claims
+  const mappings = claims
     .map((claim, claimIndex) => {
       const evidence = claim.evidenceIds
         .map((evidenceId) => evidenceById.get(evidenceId))
         .filter((item): item is EvidenceItem => Boolean(item));
-      const content =
+      const evidenceContent =
         evidence.length > 0
           ? evidence
               .map((item) =>
@@ -175,21 +150,25 @@ export function renderReceiptHtml(
               <strong>この主張に結び付いた根拠はありません。</strong>
               <p>根拠不足として、人間による追加確認が必要です。</p>
             </div>`;
-      return `<section class="panel${
-        claimIndex === 0 ? " active" : ""
-      }" data-panel="${claimIndex}">
-        <header class="panel-header">
-          <div class="panel-kicker">
-            <span>C${claimIndex + 1}</span>
-            <span class="badge badge-${escapeHtml(claim.type)}">${escapeHtml(
-              claimTypeLabel(claim.type)
-            )}</span>
-            <span>${evidence.length}件の根拠</span>
-          </div>
-          <h2>${escapeHtml(claim.text)}</h2>
-        </header>
-        <div class="evidence-stack">${content}</div>
-      </section>`;
+
+      return `<article class="mapping" id="claim-${claimIndex + 1}" data-mapping="${claimIndex}">
+        <section class="claim-side" aria-labelledby="claim-title-${claimIndex + 1}">
+          <div class="map-label"><span class="map-number">${claimIndex + 1}</span><span>AI回答の主張</span></div>
+          <h2 class="claim-copy" id="claim-title-${claimIndex + 1}">${escapeHtml(
+            claim.text
+          )}</h2>
+          <span class="type-pill type-${escapeHtml(claim.type)}">${escapeHtml(
+            claimTypeLabel(claim.type)
+          )}</span>
+        </section>
+        <div class="connector" aria-hidden="true"><span class="connector-icon">→</span></div>
+        <section class="evidence-side" aria-label="主張${claimIndex + 1}に対応する根拠">
+          <div class="map-label"><span class="map-number evidence-number">${
+            claimIndex + 1
+          }</span><span>${claim.type === "inference" ? "推論に使った根拠" : "対応する根拠原文"}</span></div>
+          <div class="evidence-stack">${evidenceContent}</div>
+        </section>
+      </article>`;
     })
     .join("\n");
 
@@ -209,12 +188,24 @@ export function renderReceiptHtml(
     .join("\n");
 
   const directCount = claims.filter(({ type }) => type === "direct").length;
-  const inferenceCount = claims.filter(({ type }) => type === "inference").length;
+  const reasoningCount = claims.filter(
+    ({ type }) => type === "synthesis" || type === "inference"
+  ).length;
   const unsupportedCount = claims.filter(
     ({ type }) => type === "unsupported"
   ).length;
+  const additionalStatuses = [
+    reasoningCount > 0
+      ? `<span class="type-pill type-inference">AIの判断 ${reasoningCount}</span>`
+      : "",
+    unsupportedCount > 0
+      ? `<span class="type-pill type-unsupported">根拠不足 ${unsupportedCount}</span>`
+      : ""
+  ]
+    .filter(Boolean)
+    .join("\n          ");
 
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="utf-8">
@@ -223,266 +214,307 @@ export function renderReceiptHtml(
   <style>
     :root {
       color-scheme: light;
-      --page: #eef1f8; --surface: #fff; --soft: #f7f8fc; --ink: #172033;
-      --muted: #667085; --line: #dce2ee; --accent: #5d5fef;
-      --accent-strong: #4547d9; --accent-soft: #eeefff;
-      --success: #147d68; --success-soft: #e5f7f2;
-      --warning: #98600c; --warning-soft: #fff4d8;
-      --danger: #a13a33; --danger-soft: #ffebe8;
-      --shadow: 0 14px 36px rgba(40,48,79,.09);
-      font-family: Inter, "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
+      --bg:#f4f6fb; --surface:#fff; --surface-soft:#f8f9fc; --ink:#162033;
+      --muted:#667085; --line:#dfe4ee; --line-strong:#c7cfdd;
+      --brand:#5b4ce6; --brand-strong:#4338ca; --brand-soft:#eeecff;
+      --answer:#293a63; --answer-soft:#eef2ff; --evidence:#087c67;
+      --evidence-soft:#e8f7f2; --warning:#9a5b08; --warning-soft:#fff3d8;
+      --danger:#a13a33; --danger-soft:#ffebe8; --mark:#ffe37d;
+      --shadow:0 14px 40px rgba(28,39,67,.08); --shadow-small:0 5px 18px rgba(28,39,67,.07);
+      font-family:Inter,"Noto Sans JP","Yu Gothic UI","Hiragino Sans",system-ui,sans-serif;
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        color-scheme: dark; --page: #0f1320; --surface: #181d2b; --soft: #202636;
-        --ink: #f3f5fa; --muted: #aab2c3; --line: #323a4f;
-        --accent: #a5a6ff; --accent-strong: #c0c1ff; --accent-soft: #2c2d56;
-        --success: #75d9c5; --success-soft: #193e39;
-        --warning: #f4c56f; --warning-soft: #49391e;
-        --danger: #ffaaa4; --danger-soft: #4c2828;
-        --shadow: 0 14px 36px rgba(0,0,0,.24);
-      }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body {
+      background:radial-gradient(circle at 8% -10%,rgba(91,76,230,.12),transparent 30rem),
+        radial-gradient(circle at 100% 12%,rgba(8,124,103,.08),transparent 25rem),var(--bg);
+      color:var(--ink); margin:0; min-height:100vh;
     }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; }
-    body { margin: 0; background: var(--page); color: var(--ink); overflow: hidden; }
-    button, a { font: inherit; }
-    button { color: inherit; }
-    a { color: var(--accent-strong); }
-    .app { display: grid; grid-template-rows: auto auto minmax(0,1fr); height: 100%; }
+    button,a { font:inherit; }
+    button { color:inherit; }
+    a { color:inherit; }
     .topbar {
-      align-items: center; background: var(--surface); border-bottom: 1px solid var(--line);
-      display: flex; gap: 18px; justify-content: space-between; min-height: 62px;
-      padding: 10px clamp(18px,3vw,42px);
+      backdrop-filter:blur(14px); background:rgba(255,255,255,.88);
+      border-bottom:1px solid rgba(223,228,238,.9); position:sticky; top:0; z-index:20;
     }
-    .brand { align-items: center; display: flex; gap: 12px; min-width: 0; }
+    .topbar-inner {
+      align-items:center; display:flex; gap:18px; justify-content:space-between;
+      margin:0 auto; max-width:1280px; min-height:68px; padding:10px 24px;
+    }
+    .brand,.answer-title-group,.source-heading { align-items:center; display:flex; gap:11px; min-width:0; }
     .brand-mark {
-      align-items: center; background: linear-gradient(135deg,var(--accent),#8b5cf6);
-      border-radius: 11px; color: #fff; display: inline-flex; font-weight: 900;
-      height: 38px; justify-content: center; width: 38px;
+      align-items:center; background:linear-gradient(135deg,var(--brand),#876cf4);
+      border-radius:13px; box-shadow:0 8px 20px rgba(91,76,230,.22); color:#fff;
+      display:flex; flex:0 0 auto; font-weight:900; height:42px; justify-content:center; width:42px;
     }
-    .brand-name { font-weight: 850; }
-    .brand-note { color: var(--muted); font-size: .72rem; margin-top: 3px; }
-    .top-actions, .summary-actions, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .brand-name { font-size:.98rem; font-weight:880; letter-spacing:-.02em; }
+    .brand-note,.answer-meta { color:var(--muted); font-size:.72rem; margin-top:2px; }
+    .top-actions,.answer-status,.evidence-actions { align-items:center; display:flex; flex-wrap:wrap; gap:8px; }
+    .status-pill,.type-pill {
+      align-items:center; border-radius:999px; display:inline-flex; font-size:.7rem;
+      font-weight:820; gap:6px; padding:6px 10px; white-space:nowrap;
+    }
+    .status-pill { background:var(--evidence-soft); color:var(--evidence); }
+    .status-dot { background:currentColor; border-radius:50%; height:7px; width:7px; }
     .button {
-      align-items: center; background: var(--surface); border: 1px solid var(--line);
-      border-radius: 10px; cursor: pointer; display: inline-flex; font-size: .78rem;
-      font-weight: 750; justify-content: center; min-height: 36px; padding: 7px 11px;
-      text-decoration: none;
+      align-items:center; background:var(--surface); border:1px solid var(--line);
+      border-radius:10px; cursor:pointer; display:inline-flex; font-size:.74rem;
+      font-weight:780; gap:6px; justify-content:center; min-height:34px;
+      padding:6px 10px; text-decoration:none; transition:border-color .16s,box-shadow .16s,transform .16s;
     }
-    .button:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-    .button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .button.disabled { color: var(--muted); cursor: not-allowed; }
-    .answer-summary {
-      align-items: stretch; background: radial-gradient(circle at 85% 10%,rgba(139,92,246,.13),transparent 32%),var(--surface);
-      border-bottom: 1px solid var(--line); display: grid; gap: 24px;
-      grid-template-columns: minmax(0,1fr) minmax(280px,390px);
-      padding: 20px clamp(18px,3vw,42px);
+    .button:hover { border-color:var(--brand); box-shadow:0 0 0 3px var(--brand-soft); transform:translateY(-1px); }
+    .button.disabled { color:var(--muted); cursor:not-allowed; }
+    .page { margin:0 auto; max-width:1180px; padding:28px 24px 80px; }
+    .question-card {
+      align-items:flex-start; background:rgba(255,255,255,.66); border:1px solid var(--line);
+      border-radius:15px; display:flex; gap:12px; padding:14px 17px;
     }
-    .summary-main { align-self: center; min-width: 0; }
-    .eyebrow {
-      color: var(--accent-strong); font-size: .72rem; font-weight: 900;
-      letter-spacing: .13em; margin-bottom: 7px; text-transform: uppercase;
+    .question-icon {
+      align-items:center; background:var(--brand-soft); border-radius:9px; color:var(--brand-strong);
+      display:flex; flex:0 0 auto; font-weight:900; height:31px; justify-content:center; width:31px;
     }
-    .summary-main h1 {
-      font-size: clamp(1.35rem,2.15vw,1.95rem); letter-spacing: -.03em;
-      line-height: 1.4; margin: 0; max-width: 980px;
+    .section-label,.map-label {
+      color:var(--muted); font-size:.68rem; font-weight:880; letter-spacing:.06em; text-transform:uppercase;
     }
-    .summary-list { color: var(--muted); font-size: .86rem; line-height: 1.55; margin: 7px 0 0; padding-left: 21px; }
-    .question { color: var(--muted); font-size: .76rem; margin: 8px 0 0; }
-    .summary-actions { margin-top: 13px; }
-    .verification {
-      align-self: center; background: color-mix(in srgb,var(--surface) 86%,var(--accent-soft));
-      border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 15px;
+    .question-text { font-size:.9rem; font-weight:700; line-height:1.6; margin:3px 0 0; }
+    .answer-card {
+      background:var(--surface); border:1px solid var(--line); border-radius:22px;
+      box-shadow:var(--shadow); margin-top:15px; overflow:hidden;
     }
-    .verification-head {
-      align-items: center; display: flex; font-size: .82rem; font-weight: 850;
-      justify-content: space-between; margin-bottom: 11px;
+    .answer-head {
+      align-items:center; border-bottom:1px solid var(--line); display:flex; gap:14px;
+      justify-content:space-between; padding:17px 22px;
     }
-    .verified { color: var(--success); font-size: .7rem; }
-    .metrics { display: grid; gap: 8px; grid-template-columns: repeat(4,1fr); }
-    .metric {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 11px;
-      min-width: 0; padding: 8px 5px; text-align: center;
+    .answer-avatar {
+      align-items:center; background:var(--answer); border-radius:10px; color:#fff;
+      display:flex; font-size:.75rem; font-weight:900; height:34px; justify-content:center; width:34px;
     }
-    .metric strong { display: block; font-size: 1.08rem; }
-    .metric span { color: var(--muted); display: block; font-size: .62rem; margin-top: 3px; white-space: nowrap; }
-    .workspace { display: grid; grid-template-columns: minmax(330px,390px) minmax(0,1fr); min-height: 0; }
-    .claims-pane, .viewer { min-height: 0; min-width: 0; overflow: auto; scrollbar-color: var(--line) transparent; }
-    .claims-pane {
-      background: color-mix(in srgb,var(--page) 82%,var(--surface));
-      border-right: 1px solid var(--line); padding: 18px;
+    .answer-head h1 { font-size:1rem; margin:0; }
+    .answer-body { padding:clamp(23px,4vw,38px); }
+    .answer-lead {
+      color:var(--ink); font-size:clamp(1.03rem,1.65vw,1.22rem); font-weight:610;
+      letter-spacing:.005em; line-height:2; margin:0; max-width:980px;
     }
-    .pane-head {
-      align-items: end; display: flex; gap: 12px; justify-content: space-between; margin-bottom: 11px;
+    .answer-claim {
+      -webkit-box-decoration-break:clone; box-decoration-break:clone; border-radius:4px;
+      cursor:pointer; margin-right:.12em; padding:.08em .08em .16em;
+      text-decoration-color:rgba(91,76,230,.46); text-decoration-line:underline;
+      text-decoration-skip-ink:none; text-decoration-thickness:2px; text-underline-offset:5px;
+      transition:background-color .16s,text-decoration-color .16s;
     }
-    .pane-head h2 { font-size: .92rem; margin: 0; }
-    .pane-head span { color: var(--muted); font-size: .68rem; }
-    .claim-list { display: grid; gap: 8px; }
-    .claim {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 13px;
-      cursor: pointer; display: grid; gap: 6px 9px; grid-template-columns: auto 1fr;
-      padding: 12px; text-align: left; width: 100%;
+    .answer-claim:hover { background:rgba(91,76,230,.07); text-decoration-color:var(--brand); }
+    .reference {
+      align-items:center; background:var(--brand); border:0; border-radius:7px; color:#fff;
+      cursor:pointer; display:inline-flex; font-size:.62rem; font-weight:900; height:21px;
+      justify-content:center; margin:0 2px 0 3px; padding:0; position:relative; top:-.35em;
+      transition:transform .16s,box-shadow .16s; width:21px;
     }
-    .claim:hover, .claim.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-    .claim.active { background: color-mix(in srgb,var(--surface) 80%,var(--accent-soft)); }
-    .claim-number { color: var(--accent-strong); font-size: .78rem; font-weight: 900; line-height: 1.55; }
-    .claim-text { font-size: .79rem; line-height: 1.5; }
-    .claim-footer { align-items: center; display: flex; gap: 6px; grid-column: 2; }
-    .badge { border-radius: 999px; display: inline-flex; font-size: .62rem; font-weight: 850; padding: 3px 8px; }
-    .badge-direct { background: var(--success-soft); color: var(--success); }
-    .badge-synthesis, .badge-inference { background: var(--warning-soft); color: var(--warning); }
-    .badge-unsupported { background: var(--danger-soft); color: var(--danger); }
-    .key-mark { color: var(--accent-strong); font-size: .61rem; font-weight: 850; }
-    .viewer { padding: 20px clamp(20px,3vw,42px) 40px; }
-    .panel { display: none; margin: 0 auto; max-width: 1040px; }
-    .panel.active { display: block; }
-    .panel-header { margin-bottom: 14px; }
-    .panel-kicker {
-      align-items: center; color: var(--accent-strong); display: flex;
-      font-size: .7rem; font-weight: 900; gap: 7px; letter-spacing: .04em;
+    .reference:hover { box-shadow:0 0 0 4px var(--brand-soft); transform:translateY(-1px); }
+    .reference:focus:not(:focus-visible) { box-shadow:none; outline:none; transform:none; }
+    .reference:focus-visible { outline:3px solid var(--brand-soft); outline-offset:2px; }
+    .answer-note {
+      align-items:flex-start; background:var(--surface-soft); border-radius:12px; color:var(--muted);
+      display:flex; font-size:.75rem; gap:8px; line-height:1.55; margin-top:22px; padding:11px 13px;
     }
-    .panel-header h2 { font-size: clamp(1.08rem,1.7vw,1.45rem); line-height: 1.5; margin: 6px 0 0; }
-    .evidence-stack { display: grid; gap: 13px; }
-    .evidence-card {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-      box-shadow: var(--shadow); padding: clamp(15px,2vw,21px);
+    .answer-note strong { color:var(--ink); }
+    .verification-header { align-items:end; display:flex; gap:18px; justify-content:space-between; margin:34px 0 13px; }
+    .verification-header h2 { font-size:1.08rem; margin:0; }
+    .verification-header p { color:var(--muted); font-size:.75rem; line-height:1.5; margin:4px 0 0; }
+    .legend { align-items:center; color:var(--muted); display:flex; flex-wrap:wrap; font-size:.7rem; gap:12px; }
+    .legend-item { align-items:center; display:flex; gap:5px; }
+    .legend-swatch { border-radius:3px; height:10px; width:18px; }
+    .legend-swatch.claim { background:var(--answer-soft); border:1px solid #aeb9dc; }
+    .legend-swatch.evidence { background:var(--evidence-soft); border:1px solid #96cbbf; }
+    .mapping-list { display:grid; gap:12px; }
+    .mapping {
+      background:var(--surface); border:1px solid var(--line); border-radius:17px;
+      box-shadow:var(--shadow-small); display:grid;
+      grid-template-columns:minmax(0,.88fr) 44px minmax(0,1.12fr);
+      overflow:hidden; scroll-margin-top:90px;
     }
-    .evidence-meta { align-items: flex-start; display: flex; gap: 9px; }
+    .claim-side,.evidence-side { min-width:0; padding:20px; }
+    .claim-side { background:linear-gradient(145deg,var(--answer-soft),#f8f9ff 80%); }
+    .evidence-side { background:linear-gradient(145deg,var(--evidence-soft),#fbfffd 82%); }
+    .map-label { align-items:center; display:flex; gap:7px; }
+    .map-number {
+      align-items:center; background:var(--answer); border-radius:7px; color:#fff;
+      display:inline-flex; font-size:.68rem; height:25px; justify-content:center; width:25px;
+    }
+    .evidence-number { background:var(--evidence); }
+    .claim-copy { font-size:.91rem; font-weight:720; line-height:1.7; margin:12px 0 0; }
+    .type-pill { margin-top:14px; padding:5px 8px; }
+    .type-direct { background:rgba(8,124,103,.12); color:var(--evidence); }
+    .type-synthesis,.type-inference { background:var(--warning-soft); color:var(--warning); }
+    .type-unsupported { background:var(--danger-soft); color:var(--danger); }
+    .connector { align-items:center; background:var(--surface); display:flex; justify-content:center; position:relative; }
+    .connector::before { background:var(--line-strong); content:""; height:1px; left:0; position:absolute; right:0; }
+    .connector-icon {
+      align-items:center; background:var(--surface); border:1px solid var(--line-strong);
+      border-radius:50%; color:var(--evidence); display:flex; font-size:.9rem; font-weight:900;
+      height:28px; justify-content:center; position:relative; width:28px; z-index:1;
+    }
+    .evidence-stack { display:grid; gap:10px; margin-top:12px; }
+    .evidence-card { background:rgba(255,255,255,.78); border:1px solid rgba(150,203,191,.78); border-radius:12px; padding:14px; }
+    .source-line { align-items:flex-start; display:flex; gap:9px; justify-content:space-between; }
     .evidence-id {
-      background: var(--accent); border-radius: 8px; color: #fff;
-      flex: 0 0 auto; font-size: .72rem; font-weight: 900; padding: 5px 8px;
+      background:var(--evidence); border-radius:7px; color:#fff; flex:0 0 auto;
+      font-size:.66rem; font-weight:900; padding:4px 7px;
     }
-    .source-title { font-size: .81rem; font-weight: 800; line-height: 1.4; }
-    .source-kind { color: var(--muted); font-size: .67rem; margin-top: 2px; }
-    .shared {
-      background: var(--accent-soft); border-radius: 8px; color: var(--accent-strong);
-      display: inline-block; font-size: .66rem; font-weight: 800; margin-top: 11px; padding: 5px 8px;
+    .source-title { font-size:.76rem; font-weight:820; line-height:1.45; }
+    .source-meta { color:var(--muted); font-size:.65rem; margin-top:2px; }
+    .match-badge {
+      background:#fff; border:1px solid #b9dcd4; border-radius:999px; color:var(--evidence);
+      flex:0 0 auto; font-size:.62rem; font-weight:850; padding:4px 7px;
     }
+    .shared { background:var(--brand-soft); border-radius:8px; color:var(--brand-strong); display:inline-block; font-size:.65rem; font-weight:800; margin-top:10px; padding:4px 7px; }
     blockquote {
-      background: var(--soft); border-left: 4px solid var(--accent); border-radius: 0 12px 12px 0;
-      font-size: clamp(.88rem,1.1vw,.98rem); font-weight: 630; line-height: 1.75;
-      margin: 14px 0; padding: 14px 16px;
+      background:rgba(255,255,255,.9); border:1px solid rgba(150,203,191,.75);
+      border-left:4px solid var(--evidence); border-radius:0 11px 11px 0;
+      font-size:.83rem; font-weight:590; line-height:1.8; margin:13px 0 0; padding:12px 14px;
     }
-    blockquote mark {
-      background: #d9c7ff; border-radius: 3px; color: #1f1740; outline: 2px solid #7c5ce5; padding: 1px 2px;
+    mark { background:var(--mark); border-radius:3px; box-shadow:0 0 0 2px rgba(239,185,0,.32); color:#2d2600; font-weight:800; padding:1px 2px; }
+    .evidence-actions { margin-top:12px; }
+    .evidence-actions .button { background:rgba(255,255,255,.9); font-size:.68rem; min-height:32px; padding:5px 9px; }
+    .context-details,.url-details { border-top:1px solid rgba(150,203,191,.65); color:var(--muted); font-size:.72rem; line-height:1.7; margin-top:12px; padding-top:9px; }
+    details summary { color:var(--ink); cursor:pointer; font-weight:760; }
+    .context { background:rgba(255,255,255,.7); border-radius:8px; margin-top:8px; padding:9px 10px; white-space:pre-line; }
+    .raw-url { color:var(--brand-strong); display:block; margin-top:7px; overflow-wrap:anywhere; }
+    .empty { background:rgba(255,255,255,.75); border:1px dashed var(--line-strong); border-radius:11px; color:var(--muted); padding:16px; }
+    .empty p { margin:6px 0 0; }
+    .report-footer { align-items:flex-start; border-top:1px solid var(--line); color:var(--muted); display:flex; font-size:.7rem; gap:20px; justify-content:space-between; line-height:1.6; margin-top:25px; padding-top:16px; }
+    dialog { background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:0 24px 80px rgba(20,26,48,.28); color:var(--ink); max-width:min(640px,calc(100vw - 32px)); padding:0; width:100%; }
+    dialog::backdrop { backdrop-filter:blur(3px); background:rgba(15,19,32,.56); }
+    .dialog-head { align-items:center; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; padding:17px 19px; }
+    .dialog-head h2 { font-size:1rem; margin:0; }
+    .icon-button { background:var(--surface-soft); border:1px solid var(--line); border-radius:9px; cursor:pointer; font-size:1rem; height:34px; width:34px; }
+    .source-list { display:grid; gap:9px; margin:0; padding:17px 19px 21px; }
+    .source-list li { background:var(--surface-soft); border:1px solid var(--line); border-radius:11px; list-style:none; padding:12px; }
+    .source-list a { color:var(--brand-strong); font-size:.82rem; font-weight:800; text-decoration:none; }
+    .source-list time { color:var(--muted); display:block; font-size:.67rem; margin-top:4px; }
+    .dialog-note { color:var(--muted); font-size:.71rem; line-height:1.55; margin:0; padding:0 19px 18px; }
+    @media (max-width:820px) {
+      .mapping { grid-template-columns:1fr; }
+      .connector { height:38px; }
+      .connector::before { bottom:0; height:auto; left:50%; right:auto; top:0; width:1px; }
+      .connector-icon { transform:rotate(90deg); }
+      .verification-header { align-items:flex-start; flex-direction:column; gap:10px; }
+      .claim-side,.evidence-side { padding:17px; }
+      .report-footer { flex-direction:column; gap:8px; }
     }
-    .context-details, .url-details {
-      border-top: 1px solid var(--line); color: var(--muted);
-      font-size: .79rem; line-height: 1.65; margin-top: 12px; padding-top: 10px;
+    @media (max-width:620px) {
+      .topbar-inner,.page { padding-left:14px; padding-right:14px; }
+      .brand-note,.top-actions .button { display:none; }
+      .answer-head { align-items:flex-start; padding:15px; }
+      .answer-status { align-items:flex-end; flex-direction:column; }
+      .answer-body { padding:21px 17px; }
+      .answer-lead { font-size:.97rem; line-height:1.9; }
+      .question-card { padding:12px 13px; }
+      .source-line { flex-direction:column; }
+      .match-badge { align-self:flex-start; }
     }
-    details summary { color: var(--ink); cursor: pointer; font-weight: 750; }
-    .context { background: var(--soft); border-radius: 9px; margin-top: 9px; padding: 11px; white-space: pre-line; }
-    .actions { margin-top: 13px; }
-    .raw-url { display: block; font-size: .72rem; margin-top: 7px; overflow-wrap: anywhere; }
-    .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); padding: 22px; }
-    dialog {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
-      box-shadow: 0 24px 80px rgba(20,26,48,.28); color: var(--ink);
-      max-width: min(680px,calc(100vw - 32px)); padding: 0; width: 100%;
-    }
-    dialog::backdrop { background: rgba(15,19,32,.56); backdrop-filter: blur(3px); }
-    .dialog-head {
-      align-items: center; border-bottom: 1px solid var(--line); display: flex;
-      justify-content: space-between; padding: 17px 19px;
-    }
-    .dialog-head h2 { font-size: 1rem; margin: 0; }
-    .icon-button {
-      background: var(--soft); border: 1px solid var(--line); border-radius: 9px;
-      cursor: pointer; font-size: 1rem; height: 34px; width: 34px;
-    }
-    .source-list { display: grid; gap: 9px; margin: 0; padding: 17px 19px 21px; }
-    .source-list li { background: var(--soft); border: 1px solid var(--line); border-radius: 11px; list-style: none; padding: 12px; }
-    .source-list a { font-size: .82rem; font-weight: 780; line-height: 1.45; }
-    .source-list time { color: var(--muted); display: block; font-size: .67rem; margin-top: 4px; }
-    .disclaimer { color: var(--muted); font-size: .72rem; line-height: 1.55; padding: 0 19px 18px; }
-    @media (max-width: 900px) {
-      body { overflow: auto; }
-      .app { display: block; height: auto; }
-      .answer-summary, .workspace { grid-template-columns: 1fr; min-width: 0; width: 100%; }
-      .claims-pane, .viewer { overflow: visible; }
-      .claims-pane { border-bottom: 1px solid var(--line); border-right: 0; }
-      .claim-list { display: flex; max-width: 100%; overflow-x: auto; padding-bottom: 5px; scroll-snap-type: x mandatory; }
-      .claim { flex: 0 0 min(82vw,330px); scroll-snap-align: start; }
-    }
-    @media (max-width: 620px) {
-      .brand-note, .history-button { display: none; }
-      .topbar, .answer-summary, .claims-pane, .viewer { padding-left: 14px; padding-right: 14px; }
-      .answer-summary { gap: 15px; }
-      .metrics { grid-template-columns: repeat(2,1fr); }
-    }
+    @media (prefers-reduced-motion:reduce) { * { scroll-behavior:auto !important; transition:none !important; } }
   </style>
 </head>
 <body>
-  <div class="app">
-    <header class="topbar">
+  <header class="topbar">
+    <div class="topbar-inner">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">E</div>
         <div>
           <div class="brand-name">EvidenceReceipt</div>
-          <div class="brand-note">${escapeHtml(title)}</div>
+          <div class="brand-note">回答と根拠の照合レポート</div>
         </div>
       </div>
       <div class="top-actions">
-        <a class="button history-button" href="../../index.html">保存履歴</a>
-        <button class="button" type="button" data-open-sources>ソース ${run.sources.length}件</button>
+        <span class="status-pill"><span class="status-dot"></span>${claims.length}件を照合</span>
+        <a class="button" href="../../index.html">保存履歴</a>
+        <button class="button" type="button" data-open-sources>使用ソース ${run.sources.length}件</button>
       </div>
-    </header>
-    <section class="answer-summary" aria-labelledby="answer-title">
-      <div class="summary-main">
-        <div class="eyebrow">結論</div>
-        <h1 id="answer-title">${escapeHtml(primaryKey.text)}</h1>
-        ${supportingKeys ? `<ul class="summary-list">${supportingKeys}</ul>` : ""}
-        <p class="question">質問: ${escapeHtml(run.question)}</p>
-        <div class="summary-actions">
-          <button class="button primary" type="button" data-focus-evidence>結論の根拠を見る</button>
-          <button class="button" type="button" data-open-sources>使ったソース</button>
-        </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="question-card" aria-labelledby="question-label">
+      <div class="question-icon" aria-hidden="true">Q</div>
+      <div>
+        <div class="section-label" id="question-label">あなたの質問</div>
+        <p class="question-text">${escapeHtml(run.question)}</p>
       </div>
-      <aside class="verification" aria-label="検証状況">
-        <div class="verification-head">
-          <span>検証状況</span><span class="verified">● レポート作成済み</span>
-        </div>
-        <div class="metrics">
-          <div class="metric"><strong>${claims.length}</strong><span>主張</span></div>
-          <div class="metric"><strong>${directCount}</strong><span>直接根拠</span></div>
-          <div class="metric"><strong>${inferenceCount}</strong><span>AI推論</span></div>
-          <div class="metric"><strong>${unsupportedCount}</strong><span>根拠不足</span></div>
-        </div>
-      </aside>
     </section>
-    <main class="workspace">
-      <nav class="claims-pane" aria-label="検証済みの主張">
-        <div class="pane-head"><h2>検証済みの主張</h2><span>選ぶと根拠を表示</span></div>
-        <div class="claim-list">${claimButtons}</div>
-      </nav>
-      <section class="viewer" id="evidence-viewer" aria-live="polite">${panels}</section>
-    </main>
-  </div>
+
+    <section class="answer-card" aria-labelledby="answer-title">
+      <header class="answer-head">
+        <div class="answer-title-group">
+          <div class="answer-avatar" aria-hidden="true">AI</div>
+          <div>
+            <h1 id="answer-title">AIの回答</h1>
+            <div class="answer-meta">質問に対する最終回答・全文</div>
+          </div>
+        </div>
+        <div class="answer-status">
+          <span class="status-pill"><span class="status-dot"></span>直接根拠 ${directCount}</span>
+${additionalStatuses ? `          ${additionalStatuses}` : ""}
+        </div>
+      </header>
+      <div class="answer-body">
+        <p class="answer-lead">${answer}</p>
+        <div class="answer-note">
+          <span aria-hidden="true">↳</span>
+          <span><strong>下線ひとつが、右端の番号ひとつに対応する範囲です。</strong> 下線部分または番号を押すと、その主張と根拠へ移動します。</span>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="verification-title">
+      <header class="verification-header">
+        <div>
+          <h2 id="verification-title">回答を文ごとに照合</h2>
+          <p>左がAIの主張、右がその主張を支える原文です。同じ番号で対応を固定しています。</p>
+        </div>
+        <div class="legend" role="group" aria-label="色の説明">
+          <span class="legend-item"><span class="legend-swatch claim"></span>AI回答の主張</span>
+          <span class="legend-item"><span class="legend-swatch evidence"></span>取得した根拠</span>
+        </div>
+      </header>
+      <div class="mapping-list">${mappings}</div>
+    </section>
+
+    <footer class="report-footer">
+      <span>このレポートは「AI回答と原文の対応」を示します。情報源の正確性や回答全体の妥当性は、必要に応じて人間が確認してください。</span>
+      <span>${escapeHtml(title)}</span>
+    </footer>
+  </main>
+
   <dialog id="sources-dialog">
     <div class="dialog-head">
       <h2>この回答で使ったソース</h2>
       <button class="icon-button" type="button" aria-label="閉じる" data-close-sources>×</button>
     </div>
     <ul class="source-list">${sources}</ul>
-    <p class="disclaimer">このレポートは引用箇所との対応を示します。情報源の正確性とAIの解釈が妥当かどうかは、人間が確認してください。</p>
+    <p class="dialog-note">元ページと取得時点の保存版を使い、AI回答と原文の対応を確認できます。</p>
   </dialog>
+
   <script>
-    const claims = [...document.querySelectorAll("[data-claim]")];
-    const panels = [...document.querySelectorAll("[data-panel]")];
-    const viewer = document.querySelector("#evidence-viewer");
-    function selectClaim(index, scrollOnMobile) {
-      for (const item of claims) item.classList.toggle("active", item.dataset.claim === String(index));
-      for (const panel of panels) panel.classList.toggle("active", panel.dataset.panel === String(index));
-      viewer.scrollTop = 0;
-      if (scrollOnMobile && matchMedia("(max-width: 900px)").matches) {
-        viewer.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+    const references = [...document.querySelectorAll("[data-reference]")];
+    const answerClaims = [...document.querySelectorAll("[data-answer-claim]")];
+    const mappings = [...document.querySelectorAll("[data-mapping]")];
+
+    function showMapping(index) {
+      const target = mappings[index];
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-    for (const claim of claims) {
-      claim.addEventListener("click", () => selectClaim(Number(claim.dataset.claim), true));
+
+    for (const reference of references) {
+      reference.addEventListener("click", (event) => {
+        event.stopPropagation();
+        showMapping(Number(reference.dataset.reference));
+        reference.blur();
+      });
     }
-    document.querySelector("[data-focus-evidence]").addEventListener("click", () => selectClaim(0, true));
+    for (const answerClaim of answerClaims) {
+      answerClaim.addEventListener("click", () => showMapping(Number(answerClaim.dataset.answerClaim)));
+    }
+
     const dialog = document.querySelector("#sources-dialog");
     for (const button of document.querySelectorAll("[data-open-sources]")) {
       button.addEventListener("click", () => dialog.showModal());
