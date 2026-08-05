@@ -8,6 +8,7 @@ on:
       - main
     paths:
       - "src/version.ts"
+      - ".github/workflows/release.yml"
 
 permissions:
   contents: write
@@ -27,9 +28,17 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json).version
-          $sourceVersion = (Select-String -LiteralPath "src/version.ts" -Pattern '"([0-9]+\.[0-9]+\.[0-9]+)"').Matches.Groups[1].Value
+          $lockVersion = (Get-Content -LiteralPath "package-lock.json" -Raw | ConvertFrom-Json).version
+          $sourceMatch = Select-String -LiteralPath "src/version.ts" -Pattern '"([0-9]+\.[0-9]+\.[0-9]+)"'
+          if ($sourceMatch.Matches.Count -ne 1) {
+            throw "Could not read exactly one version from src/version.ts."
+          }
+          $sourceVersion = $sourceMatch.Matches[0].Groups[1].Value
           if ($version -ne $sourceVersion) {
             throw "package.json version $version does not match src/version.ts version $sourceVersion."
+          }
+          if ($version -ne $lockVersion) {
+            throw "package.json version $version does not match package-lock.json version $lockVersion."
           }
           if ("${{ github.ref_type }}" -eq "tag") {
             $tag = "${{ github.ref_name }}"
@@ -40,11 +49,29 @@ jobs:
             $tag = "v$version"
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-      - run: npm ci
-      - run: npm test
-      - run: npm run build:exe
-      - run: npm run test:exe
+      - name: Check for an existing release
+        id: existing
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ steps.release.outputs.tag }}" `
+            --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          } else {
+            "exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          }
+      - if: steps.existing.outputs.exists != 'true'
+        run: npm ci
+      - if: steps.existing.outputs.exists != 'true'
+        run: npm test
+      - if: steps.existing.outputs.exists != 'true'
+        run: npm run build:exe
+      - if: steps.existing.outputs.exists != 'true'
+        run: npm run test:exe
       - name: Create checksum
+        if: steps.existing.outputs.exists != 'true'
         shell: pwsh
         run: |
           $asset = "artifacts/evidence-receipt-mcp-windows-x64.exe"
@@ -52,7 +79,7 @@ jobs:
           "$hash  evidence-receipt-mcp-windows-x64.exe" |
             Set-Content -LiteralPath "artifacts/SHA256SUMS.txt" -Encoding ascii
       - name: Publish GitHub Release from version bump
-        if: github.ref_type != 'tag'
+        if: github.ref_type != 'tag' && steps.existing.outputs.exists != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,7 +92,7 @@ jobs:
             --title "EvidenceReceipt ${{ steps.release.outputs.tag }}" `
             --generate-notes
       - name: Publish GitHub Release from tag
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' && steps.existing.outputs.exists != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
