@@ -57,13 +57,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "${{ steps.release.outputs.tag }}" `
-            --repo "${{ github.repository }}" *> $null
-          if ($LASTEXITCODE -eq 0) {
-            "exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          } else {
-            "exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          }
+          $releases = gh release list `
+            --repo "${{ github.repository }}" `
+            --limit 1000 `
+            --json tagName | ConvertFrom-Json
+          $tag = "${{ steps.release.outputs.tag }}"
+          $exists = @($releases).tagName -contains $tag
+          "exists=$($exists.ToString().ToLowerInvariant())" |
+            Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - if: steps.existing.outputs.exists != 'true'
         run: npm ci
       - if: steps.existing.outputs.exists != 'true'
