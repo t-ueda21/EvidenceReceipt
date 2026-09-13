@@ -48,8 +48,10 @@ PCでは左に主張一覧、右に選択した1件の全文と根拠を表示�
 git pull --ff-only
 npm ci
 npm run build
-npm run install:skills
+npm run install:skills -- --force
 ```
+
+`--force`は配置済みSkillを置き換えるため、独自編集がある場合は先に退避する。
 
 MCPサーバーを再起動した後、新しいレポートから適用される。実行ファイル版の利用者には、新しいソースを含めてビルドした実行ファイルが必要。ソースのpushだけではインストール済みexeは更新されない。
 
