@@ -26,6 +26,7 @@ import {
   type SourceRecord
 } from "./types.js";
 import { createRunId, sha256 } from "./utils.js";
+import { validateEvidenceQuotes } from "./validation.js";
 
 async function mapWithConcurrency<T, R>(
   values: T[],
@@ -123,7 +124,8 @@ function validateClaims(claims: ClaimInput[], evidenceIds: Set<string>): ClaimIn
       text,
       type: claim.type,
       evidenceIds: ids,
-      ...(claim.key ? { key: true } : {})
+      ...(claim.key ? { key: true } : {}),
+      ...(claim.evidenceQuotes !== undefined ? { evidenceQuotes: claim.evidenceQuotes } : {})
     };
   });
 }
@@ -240,6 +242,7 @@ export class EvidenceReceiptService {
     const run = await loadRun(this.config, input.runId);
     const evidenceIds = new Set(run.evidence.map(({ id }) => id));
     const claims = validateClaims(input.claims, evidenceIds);
+    validateEvidenceQuotes(claims, run.evidence);
 
     for (const evidence of run.evidence) {
       const source = run.sources.find(({ id }) => id === evidence.sourceId);
@@ -263,6 +266,8 @@ export class EvidenceReceiptService {
       reportFile: "report.html"
     };
     const reportHtml = renderReceiptHtml(run, claims, citations, title);
+    // Republish upgrades the safe viewer of older runs without re-fetching source data.
+    await saveRun(this.config, run);
     const { reportPath, receiptPath, historyPath } = await saveReceipt(
       this.config,
       receipt,

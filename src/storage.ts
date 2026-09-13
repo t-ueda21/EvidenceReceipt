@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import type { AppConfig, ReceiptRecord, RunRecord, SourceRecord } from "./types.js";
+import type { AppConfig, ReceiptRecord, RunRecord } from "./types.js";
 import { escapeHtml } from "./utils.js";
+import { renderSourceSnapshot } from "./snapshot.js";
 
 function runDirectory(config: AppConfig, runId: string): string {
   if (!/^[a-zA-Z0-9-]+$/u.test(runId)) {
@@ -94,74 +95,13 @@ async function rebuildHistory(config: AppConfig): Promise<string> {
   return historyPath;
 }
 
-function sourceSnapshot(source: SourceRecord): string {
-  const blocks = source.blocks
-    .map(({ id, tag, text, heading }) => {
-      const safeTag = /^h[1-6]$/u.test(tag) ? tag : tag === "pre" ? "pre" : "p";
-      const headingAttribute = heading
-        ? ` data-heading="${escapeHtml(heading)}"`
-        : "";
-      return `<${safeTag} id="${escapeHtml(id)}"${headingAttribute}>${escapeHtml(
-        text
-      )}</${safeTag}>`;
-    })
-    .join("\n");
-
-  return `<!doctype html>
-<html lang="ja">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${escapeHtml(source.title)} - EvidenceReceipt snapshot</title>
-  <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-    body { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; line-height: 1.85; }
-    header { border-bottom: 1px solid #8885; margin-bottom: 28px; padding-bottom: 20px; }
-    a { overflow-wrap: anywhere; }
-    p, pre, h1, h2, h3, h4, h5, h6 { border-radius: 8px; padding: 8px 10px; }
-    :target { background: #ffe68a; color: #201b00; outline: 3px solid #f2b705; }
-    mark.citation-target { background: #d9c7ff; color: #1f1740; border-radius: 3px; padding: 1px 2px; outline: 3px solid #7c5ce5; }
-    .meta { color: #777; font-size: .9rem; }
-    pre { overflow-x: auto; white-space: pre-wrap; }
-  </style>
-</head>
-<body>
-  <header>
-    <h1>${escapeHtml(source.title)}</h1>
-    <p><a href="${escapeHtml(source.finalUrl)}">${escapeHtml(source.finalUrl)}</a></p>
-    <p class="meta">取得日時: ${escapeHtml(source.retrievedAt)} / 保存形式: 安全化した本文スナップショット</p>
-  </header>
-  <main>${blocks}</main>
-  <script>
-    const parameters = new URLSearchParams(location.search);
-    const blockId = parameters.get("block");
-    const exactText = parameters.get("text");
-    if (blockId && exactText) {
-      const block = document.getElementById(blockId);
-      const original = block?.textContent ?? "";
-      const index = original.indexOf(exactText);
-      if (block && index >= 0) {
-        const before = document.createTextNode(original.slice(0, index));
-        const marker = document.createElement("mark");
-        marker.className = "citation-target";
-        marker.textContent = exactText;
-        const after = document.createTextNode(original.slice(index + exactText.length));
-        block.replaceChildren(before, marker, after);
-        marker.scrollIntoView({ block: "center" });
-      }
-    }
-  </script>
-</body>
-</html>`;
-}
-
 export async function saveRun(config: AppConfig, run: RunRecord): Promise<string> {
   const directory = runDirectory(config, run.id);
   await fs.mkdir(path.join(directory, "sources"), { recursive: true });
 
   await Promise.all(
     run.sources.flatMap((source) => [
-      atomicWrite(path.join(directory, source.snapshotFile), sourceSnapshot(source)),
+      atomicWrite(path.join(directory, source.snapshotFile), renderSourceSnapshot(source)),
       atomicWrite(
         path.join(directory, source.textFile),
         source.blocks.map(({ text }) => text).join("\n\n")
@@ -190,11 +130,7 @@ export async function saveReceipt(
     atomicWrite(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`)
   ]);
   const historyPath = await rebuildHistory(config);
-  return {
-    reportPath,
-    receiptPath,
-    historyPath
-  };
+  return { reportPath, receiptPath, historyPath };
 }
 
 export function resolveRunDirectory(config: AppConfig, runId: string): string {

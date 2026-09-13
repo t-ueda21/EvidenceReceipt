@@ -41,16 +41,16 @@ describe("rankEvidence", () => {
     expect(tokens).toContain("根拠");
   });
 
-  it("creates an exact-text deep link", () => {
+  it("creates an exact-text deep link with an ordinary anchor fallback", () => {
     const url = createTextFragmentUrl(
       "https://example.com/page#old",
       "根拠となる文章",
       { prefix: "前の文", suffix: "次の文" }
     );
 
-    expect(url).toContain("#:~:text=%E5%89%8D%E3%81%AE%E6%96%87-,");
+    expect(url).toContain("#old:~:text=%E5%89%8D%E3%81%AE%E6%96%87-,");
     expect(url).toContain(",-%E6%AC%A1%E3%81%AE%E6%96%87");
-    expect(url).not.toContain("#old");
+    expect(url).toContain("#old");
   });
 
   it("does not return duplicate blocks from one source", () => {

@@ -28,6 +28,8 @@ export interface ClaimInput {
   type: ClaimType;
   evidenceIds: string[];
   key?: boolean;
+  /** Optional verbatim selections from the cited excerpts, keyed by evidence ID. */
+  evidenceQuotes?: Record<string, string>;
 }
 
 export interface SourceBlock {
@@ -47,6 +49,8 @@ export interface ClaimCitation {
   textFragmentUrl?: string;
   snapshotUrl: string;
   matchScore: number;
+  /** Position selection method, not a truth/confidence rating. */
+  matchMethod?: "lexical" | "provided";
 }
 
 export interface SourceRecord {
