@@ -115,7 +115,6 @@ export function renderReceiptHtml(run: RunRecord, claims: ClaimInput[], citation
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>${escapeHtml(title)} - EvidenceReceipt</title>
   <style>
     :root {
@@ -137,7 +136,7 @@ export function renderReceiptHtml(run: RunRecord, claims: ClaimInput[], citation
       font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--canvas); color: var(--ink); line-height: 1.65; }
+    body { margin: 0; min-width: 960px; background: var(--canvas); color: var(--ink); line-height: 1.65; }
     [hidden] { display: none !important; }
     a { color: var(--accent); }
     button, input, textarea { font: inherit; }
@@ -240,22 +239,9 @@ export function renderReceiptHtml(run: RunRecord, claims: ClaimInput[], citation
     .enhanced .js-only { display: inline-flex; }
     .enhanced .controls.js-only { display: block; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    @media (max-width: 900px) {
-      .reader { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
-      .sidebar { position: static; }
-      .claim-list { max-height: 15rem; }
-    }
-    @media (max-width: 760px) {
-      .overview { grid-template-columns: minmax(0, 1fr); }
-      .takeaway:first-child { border-radius: .55rem .55rem 0 0; }
-      .takeaway:last-child { border-radius: 0 0 .7rem .7rem; }
-      .takeaway:only-child { border-radius: .55rem .55rem .7rem .7rem; }
-      .button, .filter { min-height: 44px; }
-      .search-input { font-size: 1rem; }
-    }
     @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
     @media print {
-      body { background: white; font-size: 11pt; }
+      body { min-width: 0; background: white; font-size: 11pt; }
       .topbar, .sidebar, .overview, .overview-head, .js-only, .evidence-actions, .footer, .copy-fallback { display: none !important; }
       .page { padding: 0; width: auto; }
       .reader { display: block; }
@@ -341,10 +327,7 @@ export function renderReceiptHtml(run: RunRecord, claims: ClaimInput[], citation
         if (navigate && location.hash !== link.hash) {
           try { history.pushState(null, '', link.hash); } catch { location.hash = link.hash; }
         }
-        if (focus && panel) {
-          panel.focus({ preventScroll:true });
-          if (window.matchMedia && window.matchMedia('(max-width:900px)').matches && panel.scrollIntoView) panel.scrollIntoView({ block:'start' });
-        }
+        if (focus && panel) panel.focus({ preventScroll:true });
       };
       selectors.forEach(link => link.addEventListener('click', event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

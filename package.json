@@ -1,6 +1,6 @@
 {
   "name": "evidence-receipt",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Claim-level evidence receipts for Claude Code and Codex web research.",
   "type": "module",
   "private": true,
